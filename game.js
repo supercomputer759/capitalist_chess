@@ -3093,40 +3093,54 @@ function buildSpecialShop() {
 
     function renderWarfarePanel() {
         const panel = document.getElementById("warfarePanel");
+        const selectedActions = document.getElementById("selectedFacilityActions");
         if (!panel) return;
         const settings = state.warfareSettings;
         const actorColor = multiplayerColorForRole() || state.turn;
         const canAct = canControlCurrentTurn() && economyFeature("facilities");
         const canUseMissiles = canAct && economyFeature("missiles");
-        const name = (kind, fallback) => langText(`warfare.${kind}`, fallback);
+        const name = (kind, fallback, values) => langText(`warfare.${kind}`, fallback, values);
         const facilityRows = [...state.facilities].sort((a, b) => a.color.localeCompare(b.color) || a.id - b.id);
         const pieceButton = (kind, fallback, price, disabled) => `<button type="button" data-buy-facility="${kind}" ${disabled ? "disabled" : ""}>${name(kind, fallback)} · ${fmt(price)} · 1 AP</button>`;
-        const markup = [];
-        markup.push(`<div class="warfare-actions">${pieceButton("launcher", "미사일 발사대", economyPrice(settings.launcherPrice), !canAct || window.WarfareRules.owned(state, state.turn, "launcher").length >= settings.launcherLimit)}${pieceButton("turret", "대공포탑", economyPrice(settings.turretPrice), !canAct || window.WarfareRules.owned(state, state.turn, "turret").length >= settings.turretLimit)}</div>`);
-        if (!facilityRows.length)
-            markup.push(`<p class="hint">${langText("warfare.none", "설치된 시설이 없어.")}</p>`);
-        for (const facility of facilityRows) {
-            const ownedByViewer = facility.color === actorColor;
-            const facilityName = warfareFacilityName(facility.kind);
-            const slots = Array.from({length: settings.launcherCapacity}, (_, index) => {
-                const type = facility.ammo?.[index];
-                return `<span class="warfare-slot">${ownedByViewer ? (type ? warfareMissileName(type) : langText("warfare.empty", "비어 있음")) : (type ? langText("warfare.loaded", "장전됨") : langText("warfare.empty", "비어 있음"))}</span>`;
-            }).join("");
-            markup.push(`<article class="warfare-facility"><b>${facility.color === "w" ? langText("game.white", "백") : langText("game.black", "흑")} · ${facilityName}</b><span>${langText("warfare.hp", "내구도 {current}/{max}", {current: facility.hp, max: settings.facilityHp})}</span>${facility.kind === "launcher" ? `<div class="warfare-slots">${slots}</div>` : ""}`);
-            if (ownedByViewer) {
-                markup.push(`<div class="warfare-actions"><button type="button" data-warfare-op="toggleDefense" data-id="${facility.id}" data-enabled="${facility.autoDefense === false}" ${!canAct ? "disabled" : ""}>${langText("warfare.toggleDefense", "자동 방어")}: ${facility.autoDefense === false ? langText("common.off", "꺼짐") : langText("common.on", "켜짐")}</button><button type="button" data-warfare-op="sell" data-id="${facility.id}" ${!canAct ? "disabled" : ""}>${langText("warfare.sell", "판매 · 1 AP")}</button>${facility.hp < settings.facilityHp ? `<button type="button" data-warfare-op="repair" data-id="${facility.id}" ${!canAct || current().ownTurns < facility.repairReadyTurn ? "disabled" : ""}>${langText("warfare.repair", "전체 수리 · 1 AP")} · ${fmt(economyPrice(Math.ceil(window.WarfareRules.facilityPrice(settings, facility.kind) * settings.repairCostRate)))}</button>` : ""}</div>`);
-                if (facility.kind === "launcher") {
-                    const empty = settings.launcherCapacity - facility.ammo.length;
-                    markup.push(`<div class="warfare-actions">${["ssm", "patriot", "orbitalBreaker"].map(type => `<button type="button" data-warfare-op="load" data-id="${facility.id}" data-missile="${type}" data-count="1" ${!canUseMissiles || empty < 1 || (type === "orbitalBreaker" && (current().orbitalBreakersPurchased || 0) >= settings.orbitalBreakerLimit) ? "disabled" : ""}>${langText("warfare.loadOne", "장전 1발")}: ${warfareMissileName(type)} · ${fmt(economyPrice(settings.missilePrices[window.WarfareRules.MISSILES[type].priceKey]))} · 1 AP</button>`).join("")}${["ssm", "patriot", "orbitalBreaker"].map(type => `<button type="button" data-warfare-op="load" data-id="${facility.id}" data-missile="${type}" data-count="2" ${!canUseMissiles || empty < 2 || (type === "orbitalBreaker" && (current().orbitalBreakersPurchased || 0) + 2 > settings.orbitalBreakerLimit) ? "disabled" : ""}>${langText("warfare.loadTwo", "장전 2발")}: ${warfareMissileName(type)} · ${fmt(economyPrice(settings.missilePrices[window.WarfareRules.MISSILES[type].priceKey] * 2))} · 1 AP</button>`).join("")}</div><div class="warfare-actions"><button type="button" data-warfare-op="aim" data-id="${facility.id}" data-count="1" ${!canUseMissiles || !facility.ammo.includes("ssm") ? "disabled" : ""}>${langText("warfare.fireOne", "1발 발사 · 2 AP")}</button><button type="button" data-warfare-op="aim" data-id="${facility.id}" data-count="2" ${!canUseMissiles || facility.ammo.filter(type => type === "ssm").length < 2 ? "disabled" : ""}>${langText("warfare.fireTwo", "2발 발사 · 2 AP")}</button><button type="button" data-warfare-op="orbitalBreaker" data-id="${facility.id}" ${!canUseMissiles || !facility.ammo.includes("orbitalBreaker") ? "disabled" : ""}>${langText("warfare.fireBreaker", "OB 발사 · 2 AP")}</button></div>`);
-                }
-            }
-            markup.push("</article>");
-        }
-        if (state.orbitalCannons[actorColor]?.disabled)
-            markup.push(`<div class="warfare-actions"><button type="button" data-warfare-op="orbitalRepair" ${!canAct ? "disabled" : ""}>${langText("warfare.cannonRepair", "오비탈 캐논 수리 · 2 AP")} · ${fmt(economyPrice(settings.orbitalCannonRepairCost))}</button></div>`);
-        panel.innerHTML = markup.join("");
+        panel.innerHTML = `<div class="warfare-actions">${pieceButton("launcher", "Missile launcher", economyPrice(settings.launcherPrice), !canAct || window.WarfareRules.owned(state, state.turn, "launcher").length >= settings.launcherLimit)}${pieceButton("turret", "Anti-air turret", economyPrice(settings.turretPrice), !canAct || window.WarfareRules.owned(state, state.turn, "turret").length >= settings.turretLimit)}</div>${facilityRows.length ? `<div class="warfare-facility-list">${facilityRows.map(facility => `<button type="button" class="warfare-facility-summary ${facility.id === state.selectedFacilityId ? "selected" : ""}" data-select-facility="${facility.id}"><span>${facility.color === "w" ? langText("game.white", "White") : langText("game.black", "Black")} · ${warfareFacilityName(facility.kind)} · ${sqName(facility.r, facility.c)}</span><small>${langText("warfare.hp", "Durability {current}/{max}", {current: facility.hp, max: settings.facilityHp})}${facility.kind === "launcher" ? ` · ${facility.ammo.length}/${settings.launcherCapacity}` : ""}</small></button>`).join("")}</div>` : `<p class="hint">${name("none", "No facilities placed.")}</p>`}`;
+        if (facilityRows.length)
+            panel.insertAdjacentHTML("beforeend", `<p class="hint">${name("facilitySelectionHint", "Select a facility to show its controls here.")}</p>`);
         panel.querySelectorAll("[data-buy-facility]").forEach(button => button.addEventListener("click", () => startFacilityPurchase(button.dataset.buyFacility)));
-        panel.querySelectorAll("[data-warfare-op]").forEach(button => button.addEventListener("click", () => {
+        panel.querySelectorAll("[data-select-facility]").forEach(button => button.addEventListener("click", () => {
+            const facility = state.facilities.find(item => item.id === Number(button.dataset.selectFacility));
+            if (!facility) return;
+            state.selectedFacilityId = facility.id;
+            state.selected = null;
+            state.legalTargets = [];
+            render();
+            renderTileInfo(sqName(facility.r, facility.c));
+        }));
+        if (!selectedActions) return;
+        const facility = state.facilities.find(item => item.id === state.selectedFacilityId);
+        if (!facility) {
+            selectedActions.hidden = true;
+            selectedActions.innerHTML = "";
+            return;
+        }
+        selectedActions.hidden = false;
+        const ownedByViewer = facility.color === actorColor;
+        const facilityName = warfareFacilityName(facility.kind);
+        const slots = facility.kind === "launcher"
+            ? `<div class="warfare-slots">${Array.from({length: settings.launcherCapacity}, (_, index) => {
+                const type = facility.ammo?.[index];
+                return `<span class="warfare-slot">${ownedByViewer ? (type ? warfareMissileName(type) : name("empty", "Empty")) : (type ? name("loaded", "Loaded") : name("empty", "Empty"))}</span>`;
+            }).join("")}</div>`
+            : "";
+        let controls = "";
+        if (ownedByViewer) {
+            controls += `<div class="warfare-actions"><button type="button" data-warfare-op="toggleDefense" data-id="${facility.id}" data-enabled="${facility.autoDefense === false}" ${!canAct ? "disabled" : ""}>${name("toggleDefense", "Automatic defense")}: ${facility.autoDefense === false ? langText("common.off", "Off") : langText("common.on", "On")}</button><button type="button" data-warfare-op="sell" data-id="${facility.id}" ${!canAct ? "disabled" : ""}>${name("sell", "Sell · 1 AP")}</button>${facility.hp < settings.facilityHp ? `<button type="button" data-warfare-op="repair" data-id="${facility.id}" ${!canAct || current().ownTurns < facility.repairReadyTurn ? "disabled" : ""}>${name("repair", "Full repair · 1 AP")} · ${fmt(economyPrice(Math.ceil(window.WarfareRules.facilityPrice(settings, facility.kind) * settings.repairCostRate)))}</button>` : ""}</div>`;
+            if (facility.kind === "launcher") {
+                const empty = settings.launcherCapacity - facility.ammo.length;
+                controls += `<div class="warfare-actions">${["ssm", "patriot", "orbitalBreaker"].map(type => `<button type="button" data-warfare-op="load" data-id="${facility.id}" data-missile="${type}" data-count="1" ${!canUseMissiles || empty < 1 || (type === "orbitalBreaker" && (current().orbitalBreakersPurchased || 0) >= settings.orbitalBreakerLimit) ? "disabled" : ""}>${name("loadOne", "Load 1")}: ${warfareMissileName(type)} · ${fmt(economyPrice(settings.missilePrices[window.WarfareRules.MISSILES[type].priceKey]))} · 1 AP</button>`).join("")}${["ssm", "patriot", "orbitalBreaker"].map(type => `<button type="button" data-warfare-op="load" data-id="${facility.id}" data-missile="${type}" data-count="2" ${!canUseMissiles || empty < 2 || (type === "orbitalBreaker" && (current().orbitalBreakersPurchased || 0) + 2 > settings.orbitalBreakerLimit) ? "disabled" : ""}>${name("loadTwo", "Load 2")}: ${warfareMissileName(type)} · ${fmt(economyPrice(settings.missilePrices[window.WarfareRules.MISSILES[type].priceKey] * 2))} · 1 AP</button>`).join("")}</div><div class="warfare-actions"><button type="button" data-warfare-op="aim" data-id="${facility.id}" data-count="1" ${!canUseMissiles || !facility.ammo.includes("ssm") ? "disabled" : ""}>${name("fireOne", "Fire 1 · 2 AP")}</button><button type="button" data-warfare-op="aim" data-id="${facility.id}" data-count="2" ${!canUseMissiles || facility.ammo.filter(type => type === "ssm").length < 2 ? "disabled" : ""}>${name("fireTwo", "Fire 2 · 2 AP")}</button><button type="button" data-warfare-op="orbitalBreaker" data-id="${facility.id}" ${!canUseMissiles || !facility.ammo.includes("orbitalBreaker") ? "disabled" : ""}>${name("fireBreaker", "Fire OB · 2 AP")}</button></div>`;
+            }
+        }
+        selectedActions.innerHTML = `<div class="selected-facility-head"><b>${name("selectedFacility", "Selected facility")} · ${facilityName} · ${sqName(facility.r, facility.c)}</b><span>${facility.color === "w" ? langText("game.white", "White") : langText("game.black", "Black")} · ${name("hp", "Durability {current}/{max}", {current: facility.hp, max: settings.facilityHp})}</span></div>${slots}${controls}`;
+        selectedActions.querySelectorAll("[data-warfare-op]").forEach(button => button.addEventListener("click", () => {
             const action = {
                 op: button.dataset.warfareOp,
                 id: Number(button.dataset.id),
@@ -3138,7 +3152,6 @@ function buildSpecialShop() {
             runWarfareUiAction(action);
         }));
     }
-
     function renderTradePanel() {
         const panel = document.getElementById("tradeOffersList");
         if (!panel) return;
@@ -3529,6 +3542,7 @@ function buildSpecialShop() {
             r,
             c
         };
+        state.selectedFacilityId = null;
         state.legalTargets = [];
         if (p && p.color === state.turn && multiplayerOwnsColor(p.color) && !current().moveUsed) {
             playSound("select");
@@ -3548,6 +3562,7 @@ function buildSpecialShop() {
         state.pendingAbilityId = null;
         state.abilitySource = null;
         state.abilityPassenger = null;
+        state.selectedFacilityId = null;
         state.legalTargets = [];
         state.selected = null;
         render();
@@ -3931,6 +3946,7 @@ function buildSpecialShop() {
         }), "gold");
         playSound("buy");
         render();
+        renderTileInfo(sqName(r, c));
         return true;
     }
     function repairFacility(color, id) {
@@ -8157,11 +8173,14 @@ function buildSpecialShop() {
                                             ? langText("game.moveUsed", "사용 완료")
                                             : langText("game.moveAvailable", "사용 가능")
                                     });
+                                    const selectedFacility = state.facilities.find(facility => facility.id === state.selectedFacilityId);
                                     document
                                         .getElementById("selectedSquare")
                                         .textContent = state.selected
                                             ? sqName(state.selected.r, state.selected.c)
-                                            : langText("board.none", "없음");
+                                            : (selectedFacility
+                                                ? sqName(selectedFacility.r, selectedFacility.c)
+                                                : langText("board.none", "None"));
                                     const dangerHint = document.getElementById("kingDangerHint");
                                     if (dangerHint)
                                         dangerHint.textContent = state.kingDangerTargets.length

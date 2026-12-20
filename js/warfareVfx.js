@@ -15,10 +15,12 @@
     const random = (min, max) => min + Math.random() * (max - min);
     const pointForSquare = square => {
         const element = document.querySelector(`.square[data-r="${square?.r}"][data-c="${square?.c}"]`);
-        if (!element) return null;
+        const board = document.getElementById("board");
+        if (!element || !board) return null;
         const rect = element.getBoundingClientRect();
-        if (![rect.left, rect.top, rect.width, rect.height].every(Number.isFinite)) return null;
-        return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+        const boardRect = board.getBoundingClientRect();
+        if (![rect.left, rect.top, rect.width, rect.height, boardRect.left, boardRect.top].every(Number.isFinite)) return null;
+        return {x: rect.left + rect.width / 2 - boardRect.left, y: rect.top + rect.height / 2 - boardRect.top};
     };
 
     function ensureCanvas() {
@@ -67,7 +69,7 @@
         if (!Number.isFinite(distance) || distance < 1) return null;
         const control = {
             x: (start.x + end.x) / 2,
-            y: Math.min(start.y, end.y) - clamp(height, 50, 520)
+            y: Math.max(24, Math.min(start.y, end.y) - clamp(height, 50, 520))
         };
         const at = t => quadratic(start, control, end, t);
         const angleAt = t => {
@@ -428,12 +430,26 @@
         const dt = clamp(now - (lastFrame || now), 0, 40);
         lastFrame = now;
         ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        const board = document.getElementById("board");
+        const boardRect = board?.getBoundingClientRect();
+        if (!boardRect || boardRect.width <= 0 || boardRect.height <= 0) {
+            for (const missile of active) missile.finished = true;
+        }
+        if (!boardRect || boardRect.width <= 0 || boardRect.height <= 0) {
+            active.length = 0;
+            frameId = 0;
+            return;
+        }
         const shake = active.reduce((strength, missile) => {
             if (!missile.explosion) return strength;
             const age = now - missile.explosion.started;
             return Math.max(strength, Math.max(0, 1 - age / 260) * 3.2 * missile.explosion.size);
         }, 0);
         ctx.save();
+        ctx.beginPath();
+        ctx.rect(boardRect.left, boardRect.top, boardRect.width, boardRect.height);
+        ctx.clip();
+        ctx.translate(boardRect.left, boardRect.top);
         if (shake > 0) ctx.translate(random(-shake, shake), random(-shake, shake));
         for (const missile of active) {
             if (missile.finished) continue;
