@@ -7875,6 +7875,9 @@ function buildSpecialShop() {
                                                     "capture",
                                                     "buy-target",
                                                     "teleport-target",
+                                                    "missile-target",
+                                                    "missile-target-occupied",
+                                                    "missile-target-selected",
                                                     "in-check",
                                                     "king-danger",
                                                     "dragging"
@@ -7916,6 +7919,15 @@ function buildSpecialShop() {
                                                 el
                                                     .classList
                                                     .add("teleport-target");
+                                            if (state.mode === "ssm-target") {
+                                                const targetIndex = state.pendingMissile?.targets?.findIndex(square => square.r === r && square.c === c) ?? -1;
+                                                el.classList.add(targetIndex >= 0 ? "missile-target-selected" : "missile-target");
+                                                if (targetIndex < 0 && (p?.color !== state.turn || facility))
+                                                    el.classList.add("missile-target-occupied");
+                                                el.title = targetIndex >= 0
+                                                    ? langText("warfare.targetSelected", "미사일 목표 {number}번", {number: targetIndex + 1})
+                                                    : langText("warfare.targetHint", "미사일 목표로 선택할 수 있어.");
+                                            }
                                             if (isKingLike(p) && isKingInCheck(p.color, state.board))
                                                 el
                                                     .classList

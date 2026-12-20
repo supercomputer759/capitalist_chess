@@ -754,5 +754,7 @@
   "warfare.taxiFacilityMoved": "택시가 {facility} 시설을 {square}로 운송했어.",
   "common.on": "켜짐",
   "common.off": "꺼짐",
-  "warfare.cannonRepairPrice": "오비탈 캐논 수리비"
+  "warfare.cannonRepairPrice": "오비탈 캐논 수리비",
+  "warfare.targetSelected": "미사일 목표 {number}번",
+  "warfare.targetHint": "미사일 목표로 선택할 수 있어."
 }

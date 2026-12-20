@@ -754,5 +754,7 @@
   "warfare.taxiFacilityMoved": "Taxi moved the {facility} facility to {square}.",
   "common.on": "On",
   "common.off": "Off",
-  "warfare.cannonRepairPrice": "Orbital cannon repair price"
+  "warfare.cannonRepairPrice": "Orbital cannon repair price",
+  "warfare.targetSelected": "Missile target {number}",
+  "warfare.targetHint": "Selectable missile target."
 }
