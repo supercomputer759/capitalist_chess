@@ -1,73 +1,441 @@
 (function () {
     "use strict";
 
+    const FLIGHT_MS = 5500;
+    const MAX_PARTICLES = 680;
     const seen = new Set();
-    const squareCenter = square => {
+    const active = [];
+    let canvas = null;
+    let ctx = null;
+    let frameId = 0;
+    let lastFrame = 0;
+    let dpr = 1;
+
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
+    const random = (min, max) => min + Math.random() * (max - min);
+    const pointForSquare = square => {
         const element = document.querySelector(`.square[data-r="${square?.r}"][data-c="${square?.c}"]`);
-        if (!element)
-            return null;
+        if (!element) return null;
         const rect = element.getBoundingClientRect();
+        if (![rect.left, rect.top, rect.width, rect.height].every(Number.isFinite)) return null;
         return {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
     };
 
-    function projectile(from, to, className, duration = 700) {
-        const start = squareCenter(from);
-        const end = squareCenter(to);
-        if (!start || !end)
-            return;
-        const element = document.createElement("i");
-        element.className = `warfare-projectile ${className}`;
-        element.style.left = `${start.x}px`;
-        element.style.top = `${start.y}px`;
-        element.style.setProperty("--dx", `${end.x - start.x}px`);
-        element.style.setProperty("--dy", `${end.y - start.y}px`);
-        element.style.setProperty("--distance", `${Math.hypot(end.x - start.x, end.y - start.y)}px`);
-        element.style.setProperty("--angle", `${Math.atan2(end.y - start.y, end.x - start.x)}rad`);
-        element.style.setProperty("--flight-time", `${duration}ms`);
-        document.body.appendChild(element);
-        setTimeout(() => element.remove(), duration + 150);
+    function ensureCanvas() {
+        if (canvas?.isConnected && ctx) return true;
+        canvas = document.createElement("canvas");
+        canvas.className = "warfare-cinematic-layer";
+        canvas.setAttribute("aria-hidden", "true");
+        document.body.appendChild(canvas);
+        ctx = canvas.getContext("2d", {alpha: true, desynchronized: true});
+        if (!ctx) {
+            canvas.remove();
+            canvas = null;
+            return false;
+        }
+        return true;
     }
 
-    function impact(square, hit) {
-        if (!hit)
-            return;
-        const point = squareCenter(square);
-        if (!point)
-            return;
-        const element = document.createElement("i");
-        element.className = "warfare-impact";
-        element.style.left = `${point.x}px`;
-        element.style.top = `${point.y}px`;
-        document.body.appendChild(element);
-        setTimeout(() => element.remove(), 650);
+    function resizeCanvas() {
+        if (!canvas || !ctx) return;
+        dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+        const width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+        const height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+        const pixelWidth = Math.round(width * dpr);
+        const pixelHeight = Math.round(height * dpr);
+        if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+            canvas.width = pixelWidth;
+            canvas.height = pixelHeight;
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function play(event) {
-        if (!event?.id || event.animations === false || seen.has(event.id))
-            return;
-        seen.add(event.id);
-        while (seen.size > 30)
-            seen.delete(seen.values().next().value);
-        for (const missile of event.missiles || []) {
-            projectile(missile.source, missile.target, "warfare-ssm", 700);
-            let impactDelay = 760;
-            for (const defense of missile.defenses || []) {
-                if (defense.kind === "patriot") {
-                    projectile(defense.source, missile.target, "warfare-patriot", 450);
-                    continue;
-                }
-                const rounds = Math.max(0, Math.min(120, Number(defense.shots) || 0));
-                const interval = 60000 / Math.max(60, Number(event.roundsPerMinute) || 3600);
-                for (let shot = 1; shot <= rounds; shot++) {
-                    setTimeout(() => projectile(defense.source, missile.target, "warfare-tracer", 250), (shot - 1) * interval);
-                }
-                impactDelay = Math.max(impactDelay, (rounds - 1) * interval + 300);
+    function quadratic(start, control, end, t) {
+        const p = clamp(t, 0, 1);
+        const q = 1 - p;
+        return {
+            x: q * q * start.x + 2 * q * p * control.x + p * p * end.x,
+            y: q * q * start.y + 2 * q * p * control.y + p * p * end.y
+        };
+    }
+
+    function flightGeometry(start, end, height) {
+        if (!start || !end) return null;
+        const distance = Math.hypot(end.x - start.x, end.y - start.y);
+        if (!Number.isFinite(distance) || distance < 1) return null;
+        const control = {
+            x: (start.x + end.x) / 2,
+            y: Math.min(start.y, end.y) - clamp(height, 50, 520)
+        };
+        const at = t => quadratic(start, control, end, t);
+        const angleAt = t => {
+            const before = at(Math.max(0, t - 0.002));
+            const after = at(Math.min(1, t + 0.002));
+            return Math.atan2(after.y - before.y, after.x - before.x);
+        };
+        return {start, end, control, at, angleAt};
+    }
+
+    function nearestPathRatio(missile, point) {
+        const from = missile.source;
+        const to = missile.interceptPoint || missile.target;
+        if (!from || !to || !point) return 0.72;
+        const length = Math.max(Math.abs(to.r - from.r), Math.abs(to.c - from.c), 1);
+        return clamp(Math.max(Math.abs(point.r - from.r), Math.abs(point.c - from.c)) / length, 0.08, 0.92);
+    }
+
+    function createParticle(missile, geometry, t, now) {
+        const pos = geometry.at(t);
+        const angle = geometry.angleAt(t);
+        const smoke = Math.random() < 0.62;
+        const back = random(15, 31);
+        const spread = random(-0.34, 0.34);
+        const speed = smoke ? random(18, 68) : random(55, 155);
+        const size = smoke ? random(8, 17) : random(4, 9);
+        const life = smoke ? random(750, 1450) : random(250, 620);
+        missile.particles.push({
+            x: pos.x - Math.cos(angle) * back,
+            y: pos.y - Math.sin(angle) * back,
+            vx: Math.cos(angle + Math.PI + spread) * speed + random(-12, 12),
+            vy: Math.sin(angle + Math.PI + spread) * speed + random(-12, 12),
+            age: 0,
+            life,
+            size,
+            smoke,
+            born: now
+        });
+    }
+
+    function updateParticles(missile, dt) {
+        missile.particles = missile.particles.filter(particle => particle.age < particle.life);
+        for (const particle of missile.particles) {
+            particle.age += dt;
+            particle.x += particle.vx * dt / 1000;
+            particle.y += particle.vy * dt / 1000;
+            const drag = Math.pow(particle.smoke ? 0.994 : 0.982, dt / 16);
+            particle.vx *= drag;
+            particle.vy = particle.vy * drag - (particle.smoke ? dt * 0.006 : 0);
+            particle.size += dt * (particle.smoke ? 0.014 : 0.003);
+        }
+        if (missile.particles.length > MAX_PARTICLES)
+            missile.particles.splice(0, missile.particles.length - MAX_PARTICLES);
+    }
+
+    function drawParticles(missile) {
+        for (const particle of missile.particles) {
+            const fade = clamp(1 - particle.age / particle.life, 0, 1);
+            if (!Number.isFinite(particle.x + particle.y + particle.size) || particle.size <= 0) continue;
+            ctx.save();
+            if (particle.smoke) {
+                ctx.globalAlpha = fade * 0.38;
+                const radius = clamp(particle.size, 1, 100);
+                const gradient = ctx.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, radius);
+                gradient.addColorStop(0, "rgba(218,224,232,.65)");
+                gradient.addColorStop(0.45, "rgba(125,143,162,.42)");
+                gradient.addColorStop(1, "rgba(41,54,70,0)");
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.ellipse(particle.x, particle.y, radius * 1.12, radius * 0.78, 0, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.globalAlpha = fade * 0.9;
+                ctx.fillStyle = "#ffd277";
+                ctx.shadowColor = "#ff6a27";
+                ctx.shadowBlur = 11;
+                ctx.beginPath();
+                ctx.arc(particle.x, particle.y, clamp(particle.size, 1, 12), 0, Math.PI * 2);
+                ctx.fill();
             }
-            const lastDefense = missile.defenses?.at(-1);
-            const stoppedAt = missile.intercepted && lastDefense ? lastDefense.source : missile.target;
-            setTimeout(() => impact(stoppedAt, missile.intercepted || missile.hit), impactDelay);
+            ctx.restore();
         }
     }
 
+    function drawMissile(geometry, t, now, scale = 1) {
+        const pos = geometry.at(t);
+        const angle = geometry.angleAt(t);
+        const flicker = Math.sin(now / 42) * 3 + Math.sin(now / 19) * 1.5;
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = "#000";
+        ctx.filter = "blur(10px)";
+        ctx.beginPath();
+        ctx.ellipse(26, 60, 36, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.filter = "none";
+        ctx.globalAlpha = 1;
+        const flame = ctx.createLinearGradient(-125, 0, -3, 0);
+        flame.addColorStop(0, "rgba(220,42,12,0)");
+        flame.addColorStop(0.24, "#e83d17");
+        flame.addColorStop(0.6, "#ff7625");
+        flame.addColorStop(0.86, "#ffc04c");
+        flame.addColorStop(1, "#fff6cf");
+        ctx.fillStyle = flame;
+        ctx.shadowColor = "#ff6428";
+        ctx.shadowBlur = 27;
+        ctx.beginPath();
+        ctx.moveTo(-5, -7);
+        ctx.quadraticCurveTo(-46, -17 - flicker, -125, 0);
+        ctx.quadraticCurveTo(-46, 17 + flicker, -5, 7);
+        ctx.closePath();
+        ctx.fill();
+        const core = ctx.createLinearGradient(-84, 0, -4, 0);
+        core.addColorStop(0, "rgba(255,245,190,0)");
+        core.addColorStop(0.5, "#fff0a6");
+        core.addColorStop(1, "#fffef0");
+        ctx.fillStyle = core;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(-4, -3);
+        ctx.quadraticCurveTo(-40, -6 - flicker * 0.25, -84, 0);
+        ctx.quadraticCurveTo(-40, 6 + flicker * 0.25, -4, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 9;
+        ctx.fillStyle = "#aeb9c5";
+        ctx.beginPath();
+        ctx.moveTo(32, 0);
+        ctx.lineTo(15, -7);
+        ctx.lineTo(-24, -6);
+        ctx.lineTo(-34, 0);
+        ctx.lineTo(-24, 6);
+        ctx.lineTo(15, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#e8edf2";
+        ctx.fillRect(-22, -4, 35, 8);
+        ctx.fillStyle = "#cf3b2c";
+        ctx.fillRect(-11, -5, 8, 10);
+        ctx.fillStyle = "#596b7e";
+        ctx.beginPath();
+        ctx.moveTo(-20, -5);
+        ctx.lineTo(-34, -17);
+        ctx.lineTo(-29, -3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-20, 5);
+        ctx.lineTo(-34, 17);
+        ctx.lineTo(-29, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawExplosion(explosion, now) {
+        const age = Math.max(0, now - explosion.started) / 1000;
+        const fade = clamp(1 - age / 1.65, 0, 1);
+        const radius = 120 * (0.25 + age);
+        if (!Number.isFinite(explosion.x + explosion.y + radius) || radius <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        const glow = ctx.createRadialGradient(explosion.x, explosion.y, 3, explosion.x, explosion.y, radius);
+        glow.addColorStop(0, "#fff8cf");
+        glow.addColorStop(0.2, "rgba(255,180,62,.78)");
+        glow.addColorStop(0.58, "rgba(255,75,38,.5)");
+        glow.addColorStop(1, "rgba(255,50,16,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(explosion.x, explosion.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        for (let ring = 0; ring < 3; ring++) {
+            const ringRadius = age * 155 * (1 + ring * 0.18);
+            ctx.globalAlpha = fade * (1 - ring * 0.2);
+            ctx.strokeStyle = ring === 0 ? "#fff2bd" : ring === 1 ? "#ffad4a" : "#ff5b32";
+            ctx.lineWidth = Math.max(1, 5 - ring);
+            ctx.beginPath();
+            ctx.ellipse(explosion.x, explosion.y, ringRadius, ringRadius * 0.42, -0.08, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        if (age < 0.2) {
+            ctx.globalAlpha = 1 - age / 0.2;
+            ctx.fillStyle = "#fff9dd";
+            ctx.beginPath();
+            ctx.arc(explosion.x, explosion.y, 45 * (1 + age), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    function makeExplosion(position, now, size = 1) {
+        return {x: position.x, y: position.y, started: now, size};
+    }
+
+    function drawDefense(missile, now, elapsed) {
+        for (const defense of missile.defenses || []) {
+            const source = pointForSquare(defense.source);
+            const aim = pointForSquare(defense.interceptPoint || missile.interceptPoint || missile.target);
+            if (!source || !aim) continue;
+            const ratio = nearestPathRatio(missile, defense.interceptPoint || missile.target);
+            const contactAt = ratio * missile.duration;
+            if (defense.kind === "patriot") {
+                const launchAt = Math.max(0, contactAt - 650);
+                const progress = clamp((elapsed - launchAt) / 650, 0, 1);
+                if (elapsed >= launchAt && elapsed <= contactAt + 80 && progress < 1.02) {
+                    const point = {x: source.x + (aim.x - source.x) * progress, y: source.y + (aim.y - source.y) * progress};
+                    ctx.save();
+                    ctx.strokeStyle = "rgba(91,224,255,.6)";
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(source.x, source.y);
+                    ctx.lineTo(point.x, point.y);
+                    ctx.stroke();
+                    ctx.fillStyle = "#a8f2ff";
+                    ctx.shadowColor = "#39c7ff";
+                    ctx.shadowBlur = 18;
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            } else if (defense.kind === "turret") {
+                const rpm = Math.max(60, Number(missile.event.roundsPerMinute) || 3600);
+                const interval = 60000 / rpm;
+                const total = Math.max(0, Math.min(120, Number(defense.shots) || 0));
+                const burst = total * interval;
+                const fireAt = Math.max(0, contactAt - burst);
+                const fired = Math.min(total, Math.max(0, Math.floor((elapsed - fireAt) / interval) + 1));
+                const first = Math.max(0, fired - 8);
+                for (let shot = first; shot < fired; shot++) {
+                    const shotAt = fireAt + shot * interval;
+                    const travel = clamp((elapsed - shotAt) / 190, 0, 1);
+                    const targetTime = clamp((shotAt + 190) / missile.duration, 0, ratio);
+                    const movingTarget = missile.geometry.at(targetTime);
+                    const tip = {x: source.x + (movingTarget.x - source.x) * travel, y: source.y + (movingTarget.y - source.y) * travel};
+                    ctx.save();
+                    ctx.globalAlpha = 0.8 * (1 - travel * 0.45);
+                    ctx.strokeStyle = "#ffe59a";
+                    ctx.lineWidth = 1.4;
+                    ctx.shadowColor = "#ffad36";
+                    ctx.shadowBlur = 8;
+                    ctx.beginPath();
+                    ctx.moveTo(source.x, source.y);
+                    ctx.lineTo(tip.x, tip.y);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+    }
+
+    function drawFlight(missile, now) {
+        const elapsed = now - missile.started;
+        if (elapsed < 0) return;
+        const ratio = missile.intercepted ? missile.interceptRatio : 1;
+        const flightEnd = missile.duration * ratio;
+        if (elapsed < flightEnd) {
+            const t = clamp(elapsed / missile.duration, 0, ratio);
+            const emissions = Math.max(1, Math.min(3, Math.round((now - missile.lastTrail) / 16)));
+            for (let index = 0; index < emissions; index++) createParticle(missile, missile.geometry, t, now);
+            missile.lastTrail = now;
+            drawDefense(missile, now, elapsed);
+            drawParticles(missile);
+            drawMissile(missile.geometry, t, now, missile.event.type === "orbitalBreaker" ? 0.78 : 1);
+            return;
+        }
+        drawDefense(missile, now, elapsed);
+        if (!missile.explosion && (missile.intercepted || missile.hit)) {
+            const position = missile.geometry.at(ratio);
+            missile.explosion = makeExplosion(position, now, missile.intercepted ? 0.7 : 1);
+            for (let index = 0; index < 32; index++) {
+                const angle = random(0, Math.PI * 2);
+                const speed = random(35, 220);
+                missile.particles.push({x: position.x, y: position.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: random(280, 850), size: random(2, 8), smoke: Math.random() < 0.45});
+            }
+        }
+        drawParticles(missile);
+        if (missile.explosion) drawExplosion(missile.explosion, now);
+        else if (elapsed < missile.duration + 260) {
+            const position = missile.geometry.end;
+            ctx.save();
+            ctx.globalAlpha = clamp(1 - (elapsed - missile.duration) / 260, 0, 1);
+            ctx.strokeStyle = "#ffdca0";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(position.x, position.y, 10 + Math.max(0, elapsed - missile.duration) * 0.08, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+        missile.finished = elapsed > missile.duration + 1900 && missile.particles.length === 0;
+    }
+
+    function frame(now) {
+        if (!ctx || !canvas) return;
+        resizeCanvas();
+        const dt = clamp(now - (lastFrame || now), 0, 40);
+        lastFrame = now;
+        ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        for (const missile of active) {
+            if (missile.finished) continue;
+            const start = pointForSquare(missile.source);
+            const end = pointForSquare(missile.target);
+            if (!start || !end) {
+                missile.finished = true;
+                continue;
+            }
+            const height = clamp(Math.hypot(end.x - start.x, end.y - start.y) * 0.42, 90, 430);
+            missile.geometry = flightGeometry(start, end, height);
+            if (!missile.geometry) {
+                missile.finished = true;
+                continue;
+            }
+            if (dt > 0) updateParticles(missile, dt);
+            drawFlight(missile, now);
+        }
+        for (let index = active.length - 1; index >= 0; index--)
+            if (active[index].finished) active.splice(index, 1);
+        if (active.length) frameId = requestAnimationFrame(frame);
+        else {
+            frameId = 0;
+            ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        }
+    }
+
+    function play(event) {
+        if (!event?.id || event.animations === false || seen.has(event.id) || !ensureCanvas()) return;
+        seen.add(event.id);
+        while (seen.size > 40) seen.delete(seen.values().next().value);
+        const now = performance.now();
+        for (const [index, sourceMissile] of (event.missiles || []).entries()) {
+            const source = sourceMissile.source;
+            const target = sourceMissile.target;
+            if (!source || !target) continue;
+            const interceptedBy = (sourceMissile.defenses || []).find(defense => defense.intercepted);
+            const interceptPoint = interceptedBy?.interceptPoint || null;
+            const geometryTarget = interceptPoint || target;
+            const maxSteps = Math.max(Math.abs(geometryTarget.r - source.r), Math.abs(geometryTarget.c - source.c), 1);
+            const ratio = interceptedBy ? clamp(Math.max(Math.abs(geometryTarget.r - source.r), Math.abs(geometryTarget.c - source.c)) / Math.max(Math.abs(target.r - source.r), Math.abs(target.c - source.c), 1), 0.08, 0.96) : 1;
+            active.push({
+                id: `${event.id}:${index}`,
+                event,
+                source,
+                target,
+                interceptPoint,
+                intercepted: Boolean(sourceMissile.intercepted),
+                hit: Boolean(sourceMissile.hit),
+                defenses: sourceMissile.defenses || [],
+                started: now + index * 190,
+                duration: event.type === "orbitalBreaker" ? 3800 : FLIGHT_MS,
+                interceptRatio: ratio,
+                particles: [],
+                lastTrail: now,
+                explosion: null,
+                finished: false,
+                geometry: null,
+                maxSteps
+            });
+        }
+        if (active.length > 6) active.splice(0, active.length - 6);
+        if (!frameId && active.length) {
+            lastFrame = now;
+            frameId = requestAnimationFrame(frame);
+        }
+    }
+
+    window.addEventListener("resize", resizeCanvas, {passive: true});
     window.WarfareVfx = {play};
 })();

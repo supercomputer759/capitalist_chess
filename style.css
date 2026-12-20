@@ -3677,6 +3677,7 @@ footer {
 .warfare-facility-hp i { display: block; height: 100%; background: #4a9d55; }
 .warfare-facility-owner { position: absolute; z-index: 2; inset: 3px 4px auto auto; padding: 1px 4px; border-radius: 8px; color: #fff; background: #29241dcc; font-size: 9px; }
 .warfare-facility-tile { box-shadow: inset 0 0 0 3px #d4a13d; }
+.warfare-cinematic-layer { position: fixed; inset: 0; z-index: 12000; display: block; pointer-events: none; }
 .warfare-projectile { position: fixed; z-index: 12000; display: block; width: 16px; height: 4px; border-radius: 99px; pointer-events: none; transform-origin: left center; animation: warfare-flight var(--flight-time) linear forwards; }
 .warfare-ssm { background: #ffc36f; box-shadow: 0 0 12px 5px #ff7729aa; }
 .warfare-ssm::before { content: ""; position: absolute; left: -20px; top: -5px; width: 22px; height: 14px; border-radius: 50%; background: #9999; filter: blur(5px); box-shadow: -10px 4px 10px #b0aca4aa,-19px -2px 10px #d2d0caaa; }

@@ -215,7 +215,8 @@
             const ammoIndex = launcher.ammo.indexOf("patriot");
             launcher.ammo.splice(ammoIndex, 1);
             const intercepted = random() < settings.patriotChance;
-            defenses.push({kind: "patriot", facilityId: launcher.id, source: {r: launcher.r, c: launcher.c}, intercepted, shots: 1, cost: 0});
+            const interceptPoint = path.find(square => inRange(launcher, square, settings.patriotRange)) || target;
+            defenses.push({kind: "patriot", facilityId: launcher.id, source: {r: launcher.r, c: launcher.c}, interceptPoint, intercepted, shots: 1, cost: 0});
             if (intercepted)
                 return {intercepted: true, defenses};
         }
@@ -238,7 +239,8 @@
                 const shots = hitIndex || affordable;
                 const cost = shots * settings.turretCostPerRound;
                 state.players[defender].money -= cost;
-                defenses.push({kind: "turret", facilityId: turret.id, source: {r: turret.r, c: turret.c}, intercepted: Boolean(hitIndex), shots, shotCount, cost, hitIndex});
+                const interceptPoint = path.find(square => inRange(turret, square, settings.turretRange)) || target;
+                defenses.push({kind: "turret", facilityId: turret.id, source: {r: turret.r, c: turret.c}, interceptPoint, intercepted: Boolean(hitIndex), shots, shotCount, cost, hitIndex});
                 if (hitIndex)
                     return {intercepted: true, defenses};
             }
