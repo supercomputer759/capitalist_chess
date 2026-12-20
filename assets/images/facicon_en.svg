@@ -1,0 +1,81 @@
+<svg width="182" height="182" xmlns="http://www.w3.org/2000/svg">
+ <g id="Layer_1">
+  <title>Layer 1</title>
+  <defs transform="translate(127 -1) translate(-131.06 0) translate(0 3.44498)">
+   <linearGradient y2="1" x2="1" y1="0" x1="0" id="svg_12">
+    <stop stop-color="#fffbed"/>
+    <stop stop-color="#d7ceb8" offset="1"/>
+   </linearGradient>
+   <linearGradient y2="1" x2="0.8" id="svg_11">
+    <stop stop-color="#f6da85"/>
+    <stop stop-color="#d7a943" offset="1"/>
+   </linearGradient>
+  </defs>
+  <g>
+   <title>재벌 킹</title>
+   <g fill="url(#svg_7)" stroke="#37362f" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="44.71821" cy="280.61165" rx="35" ry="5" class="inset" fill="#a9a18c"/>
+    <g transform="translate(48 20) scale(0.9 0.9)">
+     <path d="m-18.64644,204.34626l-4,-15l11,6l8,-13l8,13l11,-6l-4,15l-30,0z" class="gold" fill="url(#svg_8)"/>
+     <path d="m-17.64644,209.34626l28,0" class="detail" fill="none" stroke="#766f5d" stroke-width="2.3"/>
+    </g>
+    <circle cx="44.71821" cy="220.61165" r="11"/>
+    <path d="m30.71821,234.61165l13,-5l15,5l7,27l-43,0l8,-27z"/>
+    <path d="m34.71821,233.61165l10,13l10,-13m-10,13l0,12" class="detail" fill="none" stroke="#766f5d" stroke-width="2.3"/>
+    <rect x="57.71821" y="240.61165" width="23" height="20" rx="3" class="gold" fill="url(#svg_8)"/>
+    <path d="m63.71821,240.61165l0,-5l10,0l0,5m-15,9l21,0" class="detail" fill="none" stroke="#766f5d" stroke-width="2.3"/>
+    <circle cx="21.71821" cy="251.61165" r="9" class="gold" fill="url(#svg_8)"/>
+    <path d="m16.71821,252.61165l10,0" class="detail" fill="none" stroke="#766f5d" stroke-width="2.3"/>
+    <path d="m21.71821,261.61165l46,0l4,8l-54,0l4,-8z"/>
+    <rect x="12.71821" y="269.61165" width="64" height="9" rx="3"/>
+    <path d="m19.71821,272.61165l46,0" class="detail" fill="none" stroke="#766f5d" stroke-width="2.3"/>
+   </g>
+  </g>
+  <g stroke="null">
+   <title stroke="null">재벌 킹</title>
+   <g stroke="#37362f" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" fill="url(#svg_12)">
+    <ellipse stroke="null" fill="#a9a18c" class="inset" ry="5" rx="35" cy="174.46881" cx="38.35413"/>
+    <g stroke="null" transform="translate(48 20) scale(0.9 0.9)">
+     <path stroke="null" fill="url(#svg_11)" class="gold" d="m-25.71765,86.40977l-4,-15l11,6l8,-13l8,13l11,-6l-4,15l-30,0z"/>
+     <path stroke="#766f5d" stroke-width="2.3" fill="none" class="detail" d="m-24.71765,91.40977l28,0"/>
+    </g>
+    <circle stroke="null" r="11" cy="114.46881" cx="38.35413"/>
+    <path stroke="null" d="m24.35413,128.46881l13,-5l15,5l7,27l-43,0l8,-27z"/>
+    <path stroke="#766f5d" stroke-width="2.3" fill="none" class="detail" d="m28.35413,127.46881l10,13l10,-13m-10,13l0,12"/>
+    <rect stroke="null" fill="url(#svg_11)" class="gold" rx="3" height="20" width="23" y="134.46881" x="51.35413"/>
+    <path stroke="#766f5d" stroke-width="2.3" fill="none" class="detail" d="m57.35413,134.46881l0,-5l10,0l0,5m-15,9l21,0"/>
+    <circle stroke="null" fill="url(#svg_11)" class="gold" r="9" cy="145.46881" cx="15.35413"/>
+    <path stroke="#766f5d" stroke-width="2.3" fill="none" class="detail" d="m10.35413,146.46881l10,0"/>
+    <path stroke="null" d="m15.35413,155.46881l46,0l4,8l-54,0l4,-8z"/>
+    <rect stroke="null" rx="3" height="9" width="64" y="163.46881" x="6.35413"/>
+    <path stroke="#766f5d" stroke-width="2.3" fill="none" class="detail" d="m13.35413,166.46881l46,0"/>
+   </g>
+  </g>
+  <text font-style="italic" font-weight="bold" transform="matrix(1.68455 0 0 1.71306 -42.3586 -24.8861)" stroke="#292d29" xml:space="preserve" text-anchor="start" font-family="'Noto Sans Display'" font-size="31" id="svg_18" y="87.52256" x="101.54076" stroke-width="1.35" paint-order="stroke fill" fill="#e1d9c5">S</text>
+  <text font-style="italic" font-weight="bold" transform="matrix(1.68455 0 0 1.71306 -42.3586 -24.8861)" stroke="#fffbed" xml:space="preserve" text-anchor="start" font-family="'Noto Sans Display'" font-size="31" id="svg_14" y="87.93954" x="114.59115" stroke-width="1.35" paint-order="stroke fill" fill="#2c323c">S</text>
+
+  <text font-style="italic" font-weight="bold" transform="matrix(1.68455 0 0 1.71306 -42.3586 -24.8861)" stroke="#fffbed" xml:space="preserve" text-anchor="start" font-family="'Noto Sans Display'" font-size="31" id="svg_25" y="87.10561" x="55.65214" stroke-width="1.35" paint-order="stroke fill" fill="#2c323c">C</text>
+  <text font-style="italic" font-weight="bold" transform="matrix(1.68455 0 0 1.71306 -42.3586 -24.8861)" stroke="#292d29" xml:space="preserve" text-anchor="start" font-family="'Noto Sans Display'" font-size="31" id="svg_26" y="86.68863" x="71.85924" stroke-width="1.35" paint-order="stroke fill" fill="#e1d9c5">H</text>
+  <text font-style="italic" font-weight="bold" transform="matrix(1.68455 0 0 1.71306 -42.3586 -24.8861)" stroke="#fffbed" xml:space="preserve" text-anchor="start" font-family="'Noto Sans Display'" font-size="31" id="svg_27" y="87.52258" x="88.30181" stroke-width="1.35" paint-order="stroke fill" fill="#2c323c">E</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 25.6829 25.4197)" stroke="#30362f" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_30" y="27.75214" x="5.1602" stroke-width="1.35" paint-order="stroke fill" fill="#7b836e">T</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 16.8735 17.0864)" stroke="#454941" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_31" y="32.08181" x="-1.98585" stroke-width="1.35" paint-order="stroke fill" fill="#ded9cc">S</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 -5.74561 -2.43739)" stroke="#30362f" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_32" y="21.699" x="65.31328" stroke-width="1.35" paint-order="stroke fill" fill="#7b836e">A</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 1.87343 1.37213)" stroke="#454941" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_33" y="19.59721" x="48.33088" stroke-width="1.35" paint-order="stroke fill" fill="#ded9cc">T</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 5.68291 10.4197)" stroke="#30362f" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_34" y="14.88922" x="39.58744" stroke-width="1.35" paint-order="stroke fill" fill="#7b836e">I</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 11.1592 16.3721)" stroke="#454941" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_35" y="10.5175" x="23.74" stroke-width="1.35" paint-order="stroke fill" fill="#ded9cc">P</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 -4.31704 -3.86596)" stroke="#30362f" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_36" y="21.32068" x="17.26648" stroke-width="1.35" paint-order="stroke fill" fill="#7b836e">A</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 -3.84086 0.657844)" stroke="#454941" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_37" y="19.97553" x="0.6624" stroke-width="1.35" paint-order="stroke fill" fill="#ded9cc">C</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 19.9686 24.7054)" stroke="#30362f" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_38" y="27.75214" x="-10.72928" stroke-width="1.35" paint-order="stroke fill" fill="#7b836e">I</text>
+  <text font-weight="normal" font-style="italic" transform="matrix(1.88804 0 0 1.88804 11.1592 16.3721)" stroke="#454941" xml:space="preserve" text-anchor="start" font-family="'Alegreya'" font-size="30" id="svg_39" y="11.65246" x="71.7868" stroke-width="1.35" paint-order="stroke fill" fill="#ded9cc">L</text>
+ </g>
+ <defs>
+  <linearGradient id="svg_7" x1="0" y1="0" x2="1" y2="1">
+   <stop stop-color="#fffbed"/>
+   <stop offset="1" stop-color="#d7ceb8"/>
+  </linearGradient>
+  <linearGradient id="svg_8" x2="0.8" y2="1">
+   <stop stop-color="#f6da85"/>
+   <stop offset="1" stop-color="#d7a943"/>
+  </linearGradient>
+ </defs>
+</svg>

@@ -1178,14 +1178,15 @@ h1 span {
     max-width: none;
     max-height: none;
     margin: 0;
-    padding: 62px 12px 12px;
+    padding: 84px 12px 12px;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     background: var(--bg);
 }
-.fullscreen-clocks {
+#boardWrap:fullscreen .fullscreen-clocks,
+#boardWrap.is-fullscreen-fallback .fullscreen-clocks {
     position: absolute;
     top: 12px;
     left: 50%;
@@ -1230,8 +1231,8 @@ h1 span {
 #boardWrap:fullscreen .board-stage,
 #boardWrap.is-fullscreen-fallback .board-stage {
     box-sizing: border-box;
-    width: min(calc(100vw - 24px), calc(100dvh - 74px));
-    height: min(calc(100vw - 24px), calc(100dvh - 74px));
+    width: min(calc(100vw - 24px), calc(100dvh - 96px));
+    height: min(calc(100vw - 24px), calc(100dvh - 96px));
     max-width: none;
     max-height: none;
     flex: 0 0 auto;
@@ -1249,7 +1250,7 @@ h1 span {
     }
     #boardWrap:fullscreen,
     #boardWrap.is-fullscreen-fallback {
-        padding: 56px 6px 6px;
+        padding: 68px 6px 6px;
     }
     .fullscreen-clock {
         min-width: 82px;
@@ -1262,8 +1263,8 @@ h1 span {
     }
     #boardWrap:fullscreen .board-stage,
     #boardWrap.is-fullscreen-fallback .board-stage {
-        width: min(calc(100vw - 12px), calc(100dvh - 62px));
-        height: min(calc(100vw - 12px), calc(100dvh - 62px));
+        width: min(calc(100vw - 12px), calc(100dvh - 74px));
+        height: min(calc(100vw - 12px), calc(100dvh - 74px));
     }
 }
 .board-stage {
@@ -1716,33 +1717,30 @@ footer a {
 }
 .rare-piece-arrival {
     position: fixed;
-    inset: 0;
+    top: max(16px,env(safe-area-inset-top));
+    right: max(16px,env(safe-area-inset-right));
     z-index: 130;
-    display: grid;
-    place-items: center;
-    padding: 20px;
+    width: min(330px,calc(100vw - 24px));
     pointer-events: none;
-    opacity: 0;
     visibility: hidden;
-    background: radial-gradient(circle,rgba(255,241,183,.76),rgba(42,34,21,.66) 70%);
 }
 .rare-piece-arrival.show {
     visibility: visible;
-    animation: rare-arrival-backdrop 3.7s ease both;
 }
 .rare-piece-card {
-    width: min(440px,90vw);
-    display: flex;
-    flex-direction: column;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 68px minmax(0,1fr);
     align-items: center;
-    gap: 8px;
-    padding: 28px 24px 26px;
+    gap: 2px 12px;
+    padding: 12px 14px;
     border: 2px solid rgba(255,232,143,.95);
-    border-radius: 24px;
+    border-radius: 16px;
     background: linear-gradient(150deg,#fffdf4,#f0e4bb);
-    box-shadow: 0 20px 90px rgba(0,0,0,.45),0 0 55px rgba(255,213,89,.55);
-    text-align: center;
-    transform: scale(.72) translateY(18px);
+    box-shadow: 0 8px 28px rgba(0,0,0,.22),0 0 24px rgba(255,213,89,.32);
+    text-align: left;
+    opacity: 0;
+    transform: translateY(-8px) scale(.97);
 }
 .rare-piece-arrival.show .rare-piece-card {
     animation: rare-arrival-card 3.7s cubic-bezier(.16,.8,.25,1) both;
@@ -1750,40 +1748,47 @@ footer a {
 .rare-piece-eyebrow,
 .rare-piece-rarity {
     color: #8b6814;
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 950;
-    letter-spacing: .12em;
+    letter-spacing: .07em;
     text-transform: uppercase;
 }
+.rare-piece-eyebrow {
+    grid-column: 1 / -1;
+    margin-bottom: 2px;
+}
 .rare-piece-visual {
-    width: 150px;
-    height: 150px;
-    margin: 4px 0;
-    filter: drop-shadow(0 8px 12px rgba(79,54,7,.3));
+    grid-column: 1;
+    grid-row: 2 / 5;
+    width: 68px;
+    height: 68px;
+    margin: 0;
+    filter: drop-shadow(0 4px 7px rgba(79,54,7,.25));
 }
 .rare-piece-visual .special-piece-chess {
     width: 100%;
     height: 100%;
 }
 .rare-piece-name {
+    grid-column: 2;
     color: #392a0b;
-    font-size: clamp(26px,6vw,42px);
+    font-size: clamp(18px,4vw,24px);
     font-weight: 1000;
+}
+.rare-piece-rarity,
+.rare-piece-count {
+    grid-column: 2;
 }
 .rare-piece-count {
     color: #6d634d;
-    font-size: 15px;
+    font-size: 12px;
     font-weight: 750;
 }
-@keyframes rare-arrival-backdrop {
-    0%,100% { opacity: 0; }
-    12%,78% { opacity: 1; }
-}
 @keyframes rare-arrival-card {
-    0%,100% { opacity: 0; transform: scale(.72) translateY(18px); }
-    14% { opacity: 1; transform: scale(1.06) translateY(0); }
-    23%,78% { opacity: 1; transform: scale(1) translateY(0); }
-    90% { opacity: 0; transform: scale(.94) translateY(-10px); }
+    0%,100% { opacity: 0; transform: translateY(-8px) scale(.97); }
+    12% { opacity: 1; transform: translateY(0) scale(1); }
+    20%,78% { opacity: 1; transform: translateY(0) scale(1); }
+    92% { opacity: 0; transform: translateY(-5px) scale(.98); }
 }
 .piece-info-card {
     position: relative;
@@ -2503,7 +2508,7 @@ footer {
     display: grid;
     place-items: center;
     overflow: hidden;
-    background: radial-gradient(circle,rgba(255,39,39,.2),rgba(20,5,10,.52) 54%,rgba(0,0,0,.12));
+    background: transparent;
     opacity: 0;
     pointer-events: none;
     transition: opacity .18s ease-out;
@@ -2515,7 +2520,7 @@ footer {
 .check-alert-overlay::after {
     content: "";
     position: absolute;
-    width: min(72vw,620px);
+    width: min(42vw,360px);
     aspect-ratio: 1;
     border: 2px solid rgba(255,70,70,.7);
     border-radius: 50%;
@@ -2558,6 +2563,53 @@ footer {
     color: #ffd6d6;
     font-size: clamp(1rem,2.8vw,1.7rem);
     font-weight: 800;
+}
+.check-confirm-modal {
+    background: rgba(32,31,27,.2);
+    backdrop-filter: none;
+}
+.check-confirm-card {
+    width: min(410px,calc(100vw - 32px));
+    padding: 20px 22px 18px;
+    border: 1px solid rgba(191,68,57,.42);
+    border-top: 4px solid #bd5147;
+    border-radius: 16px;
+    box-shadow: 0 18px 50px rgba(53,49,40,.22);
+}
+.check-confirm-mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 8px;
+    border-radius: 50%;
+    background: #f8e7e2;
+    color: #ae4238;
+    font-size: 23px;
+    font-weight: 950;
+}
+.check-confirm-card h2 {
+    margin: 0;
+    color: #a43d34;
+    font-size: 23px;
+}
+.check-confirm-card p {
+    margin: 8px 0 16px;
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.5;
+}
+.check-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.check-confirm-actions .primary {
+    border-color: #ad463c;
+    background: #ad463c;
+}
+.check-confirm-actions .primary:hover {
+    background: #933930;
 }
 @keyframes checkPulse {
     0% { transform: scale(.35); opacity: 0; }

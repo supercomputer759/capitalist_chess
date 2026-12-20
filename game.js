@@ -556,13 +556,11 @@ function applyGameState(snapshot) {
     const moveChanged = Boolean(
         snapshot.lastMove && JSON.stringify(snapshot.lastMove) !== JSON.stringify(previousLastMove)
     );
-    const checkedColor = snapshot.lastMove?.color
-        ? enemyColor(snapshot.lastMove.color)
-        : null;
-    const moveGaveCheck = Boolean(
-        moveChanged && checkedColor && snapshot.started && !snapshot.gameOver &&
-        snapshot.board && isKingInCheck(checkedColor, snapshot.board)
-    );
+    const newlyCheckedColors = boardChanged && snapshot.started && !snapshot.gameOver
+        ? ["w", "b"].filter(color =>
+            !isKingInCheck(color, state.board) && isKingInCheck(color, snapshot.board)
+        )
+        : [];
     const opponentColor = ownColor ? enemyColor(ownColor) : null;
     const opponentDataChanged = Boolean(
         opponentColor && snapshot.players?.[opponentColor] &&
@@ -695,8 +693,8 @@ function applyGameState(snapshot) {
     }
     render();
     renderTurnTimer();
-    if (moveGaveCheck)
-        showCheckAlert(checkedColor);
+    for (const color of newlyCheckedColors)
+        showCheckAlert(color);
     if (
         ["guest", "spectator"].includes(multiplayerRole()) && state.positionEval
             ?.moveId && state.positionEval.moveId !== previousEvalMoveId
@@ -1020,28 +1018,64 @@ function runMultiplayerAction(type, local, payload = () => ({})) {
         }
         if (!canControlCurrentTurn())
             return rejectRemoteTurn();
-        if (
-            type === "endTurn" && activeInCheck() &&
-            !confirm(langText(
-                "dialog.endTurnInCheck",
-                "현재 킹이 체크 상태입니다. 그래도 턴을 종료하시겠습니까?"
-            ))
-        )
-            return;
         if (type === "draw" && !canRequestDraw())
             return rejectRemoteTurn();
-        if (role === "guest") {
-            if (type === "endTurn") playSound("click");
-            window
-                .multiplayer
-                .sendAction({
+        const dispatch = () => {
+            if (!canControlCurrentTurn())
+                return rejectRemoteTurn();
+            if (role === "guest") {
+                if (type === "endTurn") playSound("click");
+                return window.multiplayer.sendAction({
                     type,
                     ...payload(...args)
                 });
-            return;
-        }
-        local(...args);
+            }
+            return local(...args);
+        };
+        const warning = type === "endTurn"
+            ? endTurnWarning(state.turn)
+            : null;
+        if (warning)
+            return openCheckTurnConfirm(dispatch, warning);
+        return dispatch();
     };
+}
+function openCheckTurnConfirm(onConfirm, warning) {
+    const modal = document.getElementById("checkTurnConfirmModal"),
+        title = document.getElementById("checkTurnConfirmTitle"),
+        message = document.getElementById("checkTurnConfirmText"),
+        confirmButton = document.getElementById("checkTurnConfirmButton"),
+        cancelButton = document.getElementById("checkTurnCancelButton");
+    if (!modal || !title || !message || !confirmButton || !cancelButton)
+        return;
+    if (warning.kind === "kingCapture") {
+        title.textContent = langText("dialog.kingCaptureTitle", "킹 포획 위험");
+        message.textContent = langText(
+            "dialog.kingCaptureThreat",
+            "{piece}({square})이 다음 턴에 킹을 바로 포획할 수 있습니다. 그래도 턴을 종료하시겠습니까?",
+            warning
+        );
+    } else {
+        title.textContent = langText("dialog.checkTitle", "체크 상태");
+        message.textContent = langText(
+            "dialog.endTurnInCheck",
+            "현재 킹이 체크 상태입니다. 그래도 턴을 종료하시겠습니까?"
+        );
+    }
+    const previousFocus = document.activeElement;
+    const close = confirmed => {
+        modal.classList.add("hidden");
+        confirmButton.onclick = null;
+        cancelButton.onclick = null;
+        if (confirmed)
+            onConfirm();
+        else
+            previousFocus?.focus?.();
+    };
+    confirmButton.onclick = () => close(true);
+    cancelButton.onclick = () => close(false);
+    modal.classList.remove("hidden");
+    cancelButton.focus();
 }
 window.setStockfishDebug = setStockfishDebug;
 window.cheat = {
@@ -2414,6 +2448,50 @@ function payAndAP(amount, apCost, label) {
 }
 function activeInCheck() {
     return isKingInCheck(state.turn, state.board);
+}
+function predictNextTurnKingCapture(color = state.turn) {
+    const attackerColor = enemyColor(color),
+        king = findKing(color);
+    if (!king || state.players[color]?.insurance)
+        return null;
+    const board = cloneBoard(),
+        nextTurnNo = state.turnNo + 1;
+    for (let r = 0; r < 8; r++)
+        for (let c = 0; c < 8; c++) {
+            const unit = board[r][c];
+            if (!unit || unit.color !== attackerColor || !unit.purchaseLocked)
+                continue;
+            if (!unit.active && Number(unit.activationTurn) <= nextTurnNo) {
+                unit.active = true;
+                const attackLock = Number(unit.attackLockedTurns) || 0;
+                if (attackLock > 0)
+                    unit.attackLockedTurns = attackLock - 1;
+            } else if (
+                unit.active && Number(unit.activationTurn) < nextTurnNo &&
+                Number(unit.attackLockedTurns) > 0
+            ) {
+                unit.attackLockedTurns = Number(unit.attackLockedTurns) - 1;
+            }
+        }
+    for (let r = 0; r < 8; r++)
+        for (let c = 0; c < 8; c++) {
+            const unit = board[r][c];
+            if (
+                !unit || unit.color !== attackerColor ||
+                !pseudoMoves(r, c, board, true).some(target => target.r === king.r && target.c === king.c)
+            )
+                continue;
+            return {piece: pieceName(unit, attackerColor), square: sqName(r, c)};
+        }
+    return null;
+}
+function endTurnWarning(color = state.turn) {
+    if (isKingInCheck(color, state.board))
+        return {kind: "check"};
+    const threat = predictNextTurnKingCapture(color);
+    return threat
+        ? {kind: "kingCapture", ...threat}
+        : null;
 }
 function canEconomy() {
     return state.started && !state.gameOver && multiplayerRole() !== "spectator";
@@ -5781,7 +5859,11 @@ function buildSpecialShop() {
                                             : "good"
                                     );
                                     processMaturities(state.turn);
+                                    const exposedKingColor = enemyColor(state.turn),
+                                        kingWasInCheck = isKingInCheck(exposedKingColor, state.board);
                                     runTurnAbilities(state.turn);
+                                    if (!kingWasInCheck && isKingInCheck(exposedKingColor, state.board))
+                                        showCheckAlert(exposedKingColor);
                                     if (state.gameOver) {
                                         render();
                                         return;
