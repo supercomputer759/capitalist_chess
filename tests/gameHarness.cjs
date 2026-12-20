@@ -4,7 +4,8 @@ const fs = require('node:fs'),
     vm = require('node:vm');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const C = require('../js/chessRules.js'),
-    E = require('../js/setupEditor.js');
+    E = require('../js/setupEditor.js'),
+    W = require('../js/warfareRules.js');
 const definitions = JSON
     .parse(read('data/special-pieces.json'))
     .pieces;
@@ -30,7 +31,9 @@ function env() {
             querySelectorAll: () => []
         };
     const window = {
+        dispatchEvent() {},
         EconomyRules: require('../js/economyRules.js'),
+        WarfareRules: W,
         ChessRules: C,
         SetupEditor: E,
         EconomyUI: {
@@ -52,6 +55,7 @@ function env() {
     };
     window.SpecialPieces = SpecialPieces;
     const sandbox = {
+        Event: class Event { constructor(type) { this.type = type; } },
         window,
         document,
         SpecialPieces,

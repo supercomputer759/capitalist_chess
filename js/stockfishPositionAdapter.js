@@ -50,10 +50,7 @@
         ) 
             return piece
                 ?.type;
-        const def = window
-                .SpecialPieces
-                ?
-                .get(piece.specialId);
+        const def = window.SpecialPieces?.get(piece.specialId);
         if (!def) 
             return "p";
         const changed = piece.growMovement || piece.ventureMovement;
@@ -96,10 +93,7 @@
                 if (!piece) 
                     continue;
                 const def = piece.specialId
-                    ? window
-                            .SpecialPieces
-                            ?
-                            .get(piece.specialId)
+                    ? window.SpecialPieces?.get(piece.specialId)
                         : null;
                 let type = equivalentFor(piece, kings[piece.color] === 0);
                 if (type === "k") 
@@ -257,10 +251,7 @@
             : value >= .6
                 ? "보통"
                 : "낮음";
-        return window
-                .GameLanguage
-                ?
-                .text(key, fallback) ?? fallback;
+        return window.GameLanguage?.text(key, fallback) ?? fallback;
     }
     window.stockfishPositionAdapter = {
         fromBoard,

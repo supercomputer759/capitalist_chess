@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  const FEATURES = ["labor", "salary", "deposits", "ventures", "stocks", "property", "credit", "tax", "auction", "automation"];
+  const FEATURES = ["labor", "salary", "deposits", "ventures", "stocks", "property", "credit", "tax", "auction", "automation", "facilities", "missiles"];
   const DEFAULT_AUTOMATION = { repay: true, interest: true, maturity: true, warning: true };
   const number = (value, fallback, min, max) => typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
   function preset(name = "standard") {

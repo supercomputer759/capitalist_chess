@@ -201,7 +201,10 @@ function makePlayer(color) {
         warehouse: [],
         receivables: [],
         pendingInterest: 0,
-        ownTurns: 0
+        ownTurns: 0,
+        orbitalBreakersPurchased: 0,
+        orbitalBreakerLastFireOwnTurn: -1,
+        missileFiredThisTurn: false
     };
 }
 
@@ -213,6 +216,14 @@ const state = {
         .preset("standard"),
     auctions: [],
     auctionSerial: 0,
+    tradeOffers: [],
+    tradeSerial: 0,
+    facilities: [],
+    facilitySerial: 0,
+    warfareSettings: window.WarfareRules.normalizeSettings(),
+    orbitalCannons: {w: {disabled: false}, b: {disabled: false}},
+    warfareEventSerial: 0,
+    lastWarfareEvent: null,
     lobbySettings: {},
     stockfishEnabled: true,
     specialEnabled: true,
@@ -449,9 +460,17 @@ function serializeGameState() {
         specialEnabled: state.specialEnabled,
         orbitalSettings: state.orbitalSettings,
         economySettings: economySettingsSnapshot(),
+        warfareSettings: state.warfareSettings,
+        facilities: state.facilities,
+        facilitySerial: state.facilitySerial,
+        orbitalCannons: state.orbitalCannons,
+        warfareEventSerial: state.warfareEventSerial,
+        lastWarfareEvent: state.lastWarfareEvent,
         economyRules: state.economyRules,
         auctions: state.auctions,
         auctionSerial: state.auctionSerial,
+        tradeOffers: state.tradeOffers,
+        tradeSerial: state.tradeSerial,
         lobbySettings: state.lobbySettings,
         revision: state.engineRevision,
         board: state.board,
@@ -585,6 +604,15 @@ function applyGameState(snapshot) {
     const previousPriceMultiplier = state.economyRules.priceMultiplier;
     if (snapshot.economySettings)
         applyEconomySettings(snapshot.economySettings);
+    state.warfareSettings = window.WarfareRules.normalizeSettings(snapshot.warfareSettings);
+    state.facilities = Array.isArray(snapshot.facilities) ? snapshot.facilities : [];
+    state.facilitySerial = Number(snapshot.facilitySerial) || state.facilities.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
+    state.orbitalCannons = {
+        w: {disabled: Boolean(snapshot.orbitalCannons?.w?.disabled)},
+        b: {disabled: Boolean(snapshot.orbitalCannons?.b?.disabled)}
+    };
+    state.warfareEventSerial = Number(snapshot.warfareEventSerial) || 0;
+    state.lastWarfareEvent = snapshot.lastWarfareEvent || null;
     state.enPassant = snapshot.enPassant || null;
     state.standardSetup = Boolean(snapshot.standardSetup);
     state.setupMode = snapshot.setupMode || "kings";
@@ -598,13 +626,13 @@ function applyGameState(snapshot) {
         .normalize(snapshot.economyRules);
     state.auctions = snapshot.auctions || [];
     state.auctionSerial = Number(snapshot.auctionSerial) || 0;
+    state.tradeOffers = Array.isArray(snapshot.tradeOffers) ? snapshot.tradeOffers : [];
+    state.tradeSerial = Number(snapshot.tradeSerial) || state.tradeOffers.reduce((max, offer) => Math.max(max, Number(offer.id) || 0), 0);
     state.lobbySettings = snapshot.lobbySettings || {};
     state.multiplayerHostColor = snapshot.multiplayerHostColor === "b"
         ? "b"
         : "w";
-    window
-            .multiplayer
-            ?.updateRoomUI();
+    window.multiplayer?.updateRoomUI?.();
     window.dispatchEvent(new Event("multiplayer-host-color-change"));
     if (!snapshot.started)
         for (const [id, value] of Object.entries(state.lobbySettings)) {
@@ -644,6 +672,9 @@ function applyGameState(snapshot) {
     for (const color of["w", "b"]) {
         const player = state.players[color];
         player.creditDebt = Number(player.creditDebt || 0);
+        player.orbitalBreakersPurchased = Number(player.orbitalBreakersPurchased) || 0;
+        player.orbitalBreakerLastFireOwnTurn = Number(player.orbitalBreakerLastFireOwnTurn ?? -1);
+        player.missileFiredThisTurn = Boolean(player.missileFiredThisTurn);
         player.stockBasis ||= Object.fromEntries(
             Object.keys(STOCKS).map(key => [key, 0])
         );
@@ -786,6 +817,28 @@ function economyPrice(value) {
         .price(state, Number(value) || 0);
 }
 window.economyPrice = economyPrice;
+function readWarfareLobbySettings() {
+    const defaults = window.WarfareRules.DEFAULT_SETTINGS;
+    return window.WarfareRules.normalizeSettings({
+        launcherPrice: lobbyNumber("warfareLauncherPrice", defaults.launcherPrice, 0, 1000000),
+        turretPrice: lobbyNumber("warfareTurretPrice", defaults.turretPrice, 0, 1000000),
+        facilityTax: lobbyNumber("warfareFacilityTax", defaults.facilityTax, 0, 100000),
+        repairCostRate: lobbyNumber("warfareRepairRate", defaults.repairCostRate * 100, 0, 500) / 100,
+        missilePrices: {
+            ssm: lobbyNumber("warfareSsmPrice", defaults.missilePrices.ssm, 0, 1000000),
+            patriot: lobbyNumber("warfarePatriotPrice", defaults.missilePrices.patriot, 0, 1000000),
+            orbitalBreaker: lobbyNumber("warfareObPrice", defaults.missilePrices.orbitalBreaker, 0, 1000000)
+        },
+        patriotRange: lobbyNumber("warfarePatriotRange", defaults.patriotRange, 0, 7),
+        turretRange: lobbyNumber("warfareTurretRange", defaults.turretRange, 0, 7),
+        patriotChance: lobbyNumber("warfarePatriotChance", defaults.patriotChance * 100, 0, 100) / 100,
+        turretChance: lobbyNumber("warfareTurretChance", defaults.turretChance * 100, 0, 100) / 100,
+        turretRoundsPerMinute: lobbyNumber("warfareRoundsPerMinute", defaults.turretRoundsPerMinute, 60, 12000),
+        turretCostPerRound: lobbyNumber("warfareRoundCost", defaults.turretCostPerRound, 0, 10000),
+        orbitalCannonRepairCost: lobbyNumber("warfareCannonRepairCost", defaults.orbitalCannonRepairCost, 0, 10000000),
+        animationsEnabled: document.getElementById("warfareAnimations")?.checked !== false
+    });
+}
 function publishEconomyLobby() {
     if (state.started || ["guest", "spectator"].includes(multiplayerRole()))
         return;
@@ -798,6 +851,7 @@ function publishEconomyLobby() {
     state.customSetup ||= window
             .SetupEditor
             ?.saved() || null;
+    state.warfareSettings = readWarfareLobbySettings();
     document
         .querySelectorAll(
             ".lobby-settings input,.lobby-economy-settings input,.lobby-rules input:not([re" +
@@ -888,10 +942,14 @@ window.handleMultiplayerAction = function (action) {
             "result.resigned",
             {side: remoteColor}
         );
+    if (action.type === "trade")
+        return window.handleTradeAction(remoteColor, action);
     if (state.turn !== remoteColor)
         return;
     if (action.type === "orbitalStrike")
         return executeOrbitalStrike(action.target);
+    if (action.type === "warfare")
+        return window.handleWarfareAction(remoteColor, action);
     if (action.type === "endTurn")
         return endTurn(false, true);
     if (action.type === "draw")
@@ -1344,6 +1402,11 @@ function setupLobby() {
         state.properties = {};
         state.auctions = [];
         state.auctionSerial = 0;
+        state.facilities = [];
+        state.facilitySerial = 0;
+        state.orbitalCannons = {w: {disabled: false}, b: {disabled: false}};
+        state.warfareEventSerial = 0;
+        state.lastWarfareEvent = null;
         state.news = [];
         state.recentNewsIds = [];
         state.newsEventSerial = 0;
@@ -1440,6 +1503,7 @@ function setupLobby() {
         state.orbitalSettings = {
             ...CFG.orbitalStrike
         };
+        state.warfareSettings = readWarfareLobbySettings();
         buildShop();
         for (const color of["w", "b"]) {
             state
@@ -1878,9 +1942,7 @@ function refreshLanguageUI() {
     const readyLog = document.querySelector('[data-i18n="log.gameReady"]');
     if (readyLog)
         readyLog.textContent = langText("log.gameReady", "게임 준비 완료. 로비에서 설정한 뒤 시작해.");
-    window
-            .multiplayer
-            ?.updateRoomUI();
+    window.multiplayer?.updateRoomUI?.();
     window
             .multiplayer
             ?.updateChatUI();
@@ -2295,6 +2357,9 @@ function countTax(color) {
                 if (p.shelterFortress)
                     n += specialTax(pieceDef(p.shelterFortress));
                 }
+    for (const facility of state.facilities || [])
+        if (facility.color === color)
+            n += Number(facility.tax ?? state.warfareSettings.facilityTax) || 0;
             for (let r = 0; r < 8; r++)
                 for (let c = 0; c < 8; c++) {
                     const p = state.board[r][c];
@@ -2311,6 +2376,15 @@ function countTax(color) {
                         }
                     }
             return n;
+}
+function destroyFacilitiesInRadius(r, c, radius, predicate = () => true) {
+    const removed = [];
+    state.facilities = (state.facilities || []).filter(facility => {
+        const hit = Math.max(Math.abs(facility.r - r), Math.abs(facility.c - c)) <= radius && predicate(facility);
+        if (hit) removed.push(facility);
+        return !hit;
+    });
+    return removed;
 }
 function countPieceScore(color) {
     let score = 0;
@@ -2987,6 +3061,113 @@ function buildSpecialShop() {
             .join("");
     }
 
+    function beginSsmAim(launcherId, count) {
+        if (!canControlCurrentTurn())
+            return rejectRemoteTurn();
+        state.pendingMissile = {launcherId: Number(launcherId), count: Number(count), targets: []};
+        state.mode = "ssm-target";
+        log(langText("warfare.chooseTarget", "미사일이 공격할 칸을 선택해."), "gold");
+        render();
+    }
+
+    function runWarfareUiAction(action) {
+        return runMultiplayerAction("warfare", () => handleWarfareAction(state.turn, action), () => action)();
+    }
+
+    function renderWarfarePanel() {
+        const panel = document.getElementById("warfarePanel");
+        if (!panel) return;
+        const settings = state.warfareSettings;
+        const actorColor = multiplayerColorForRole() || state.turn;
+        const canAct = canControlCurrentTurn() && economyFeature("facilities");
+        const canUseMissiles = canAct && economyFeature("missiles");
+        const name = (kind, fallback) => langText(`warfare.${kind}`, fallback);
+        const facilityRows = [...state.facilities].sort((a, b) => a.color.localeCompare(b.color) || a.id - b.id);
+        const pieceButton = (kind, fallback, price, disabled) => `<button type="button" data-buy-facility="${kind}" ${disabled ? "disabled" : ""}>${name(kind, fallback)} · ${fmt(price)} · 1 AP</button>`;
+        const markup = [];
+        markup.push(`<div class="warfare-actions">${pieceButton("launcher", "미사일 발사대", economyPrice(settings.launcherPrice), !canAct || window.WarfareRules.owned(state, state.turn, "launcher").length >= settings.launcherLimit)}${pieceButton("turret", "대공포탑", economyPrice(settings.turretPrice), !canAct || window.WarfareRules.owned(state, state.turn, "turret").length >= settings.turretLimit)}</div>`);
+        if (!facilityRows.length)
+            markup.push(`<p class="hint">${langText("warfare.none", "설치된 시설이 없어.")}</p>`);
+        for (const facility of facilityRows) {
+            const ownedByViewer = facility.color === actorColor;
+            const facilityName = warfareFacilityName(facility.kind);
+            const slots = Array.from({length: settings.launcherCapacity}, (_, index) => {
+                const type = facility.ammo?.[index];
+                return `<span class="warfare-slot">${ownedByViewer ? (type ? warfareMissileName(type) : langText("warfare.empty", "비어 있음")) : (type ? langText("warfare.loaded", "장전됨") : langText("warfare.empty", "비어 있음"))}</span>`;
+            }).join("");
+            markup.push(`<article class="warfare-facility"><b>${facility.color === "w" ? langText("game.white", "백") : langText("game.black", "흑")} · ${facilityName}</b><span>${langText("warfare.hp", "내구도 {current}/{max}", {current: facility.hp, max: settings.facilityHp})}</span>${facility.kind === "launcher" ? `<div class="warfare-slots">${slots}</div>` : ""}`);
+            if (ownedByViewer) {
+                markup.push(`<div class="warfare-actions"><button type="button" data-warfare-op="toggleDefense" data-id="${facility.id}" data-enabled="${facility.autoDefense === false}" ${!canAct ? "disabled" : ""}>${langText("warfare.toggleDefense", "자동 방어")}: ${facility.autoDefense === false ? langText("common.off", "꺼짐") : langText("common.on", "켜짐")}</button><button type="button" data-warfare-op="sell" data-id="${facility.id}" ${!canAct ? "disabled" : ""}>${langText("warfare.sell", "판매 · 1 AP")}</button>${facility.hp < settings.facilityHp ? `<button type="button" data-warfare-op="repair" data-id="${facility.id}" ${!canAct || current().ownTurns < facility.repairReadyTurn ? "disabled" : ""}>${langText("warfare.repair", "전체 수리 · 1 AP")} · ${fmt(economyPrice(Math.ceil(window.WarfareRules.facilityPrice(settings, facility.kind) * settings.repairCostRate)))}</button>` : ""}</div>`);
+                if (facility.kind === "launcher") {
+                    const empty = settings.launcherCapacity - facility.ammo.length;
+                    markup.push(`<div class="warfare-actions">${["ssm", "patriot", "orbitalBreaker"].map(type => `<button type="button" data-warfare-op="load" data-id="${facility.id}" data-missile="${type}" data-count="1" ${!canUseMissiles || empty < 1 || (type === "orbitalBreaker" && (current().orbitalBreakersPurchased || 0) >= settings.orbitalBreakerLimit) ? "disabled" : ""}>${langText("warfare.loadOne", "장전 1발")}: ${warfareMissileName(type)} · ${fmt(economyPrice(settings.missilePrices[window.WarfareRules.MISSILES[type].priceKey]))} · 1 AP</button>`).join("")}${["ssm", "patriot", "orbitalBreaker"].map(type => `<button type="button" data-warfare-op="load" data-id="${facility.id}" data-missile="${type}" data-count="2" ${!canUseMissiles || empty < 2 || (type === "orbitalBreaker" && (current().orbitalBreakersPurchased || 0) + 2 > settings.orbitalBreakerLimit) ? "disabled" : ""}>${langText("warfare.loadTwo", "장전 2발")}: ${warfareMissileName(type)} · ${fmt(economyPrice(settings.missilePrices[window.WarfareRules.MISSILES[type].priceKey] * 2))} · 1 AP</button>`).join("")}</div><div class="warfare-actions"><button type="button" data-warfare-op="aim" data-id="${facility.id}" data-count="1" ${!canUseMissiles || !facility.ammo.includes("ssm") ? "disabled" : ""}>${langText("warfare.fireOne", "1발 발사 · 2 AP")}</button><button type="button" data-warfare-op="aim" data-id="${facility.id}" data-count="2" ${!canUseMissiles || facility.ammo.filter(type => type === "ssm").length < 2 ? "disabled" : ""}>${langText("warfare.fireTwo", "2발 발사 · 2 AP")}</button><button type="button" data-warfare-op="orbitalBreaker" data-id="${facility.id}" ${!canUseMissiles || !facility.ammo.includes("orbitalBreaker") ? "disabled" : ""}>${langText("warfare.fireBreaker", "OB 발사 · 2 AP")}</button></div>`);
+                }
+            }
+            markup.push("</article>");
+        }
+        if (state.orbitalCannons[actorColor]?.disabled)
+            markup.push(`<div class="warfare-actions"><button type="button" data-warfare-op="orbitalRepair" ${!canAct ? "disabled" : ""}>${langText("warfare.cannonRepair", "오비탈 캐논 수리 · 2 AP")} · ${fmt(economyPrice(settings.orbitalCannonRepairCost))}</button></div>`);
+        panel.innerHTML = markup.join("");
+        panel.querySelectorAll("[data-buy-facility]").forEach(button => button.addEventListener("click", () => startFacilityPurchase(button.dataset.buyFacility)));
+        panel.querySelectorAll("[data-warfare-op]").forEach(button => button.addEventListener("click", () => {
+            const action = {
+                op: button.dataset.warfareOp,
+                id: Number(button.dataset.id),
+                missile: button.dataset.missile,
+                count: Number(button.dataset.count),
+                enabled: button.dataset.enabled === "true"
+            };
+            if (action.op === "aim") return beginSsmAim(action.id, action.count);
+            runWarfareUiAction(action);
+        }));
+    }
+
+    function renderTradePanel() {
+        const panel = document.getElementById("tradeOffersList");
+        if (!panel) return;
+        const actor = multiplayerColorForRole() || state.turn;
+        const opponent = enemyColor(actor);
+        const canOffer = state.started && !state.gameOver && state.turn === actor && canControlCurrentTurn() && current().ap >= 1;
+        const fill = (id, options) => {
+            const select = document.getElementById(id);
+            if (!select) return;
+            const old = new Set([...select.selectedOptions].map(option => option.value));
+            select.innerHTML = options.map(item => `<option value="${item.id}" ${old.has(String(item.id)) ? "selected" : ""}>${item.label}</option>`).join("");
+        };
+        fill("tradeGivePieces", tradePieceOptions(actor));
+        fill("tradeReceivePieces", tradePieceOptions(opponent));
+        const dispatchTrade = action => {
+            const role = multiplayerRole();
+            if (role === "spectator") return rejectRemoteTurn();
+            if (role === "guest") return window.multiplayer.sendAction({type: "trade", ...action});
+            return handleTradeAction(multiplayerColorForRole() || state.turn, action);
+        };
+        const send = document.getElementById("sendTradeOffer");
+        if (send) {
+            send.disabled = !canOffer;
+            send.onclick = () => dispatchTrade({
+                op: "offer",
+                giveCash: document.getElementById("tradeGiveCash")?.value,
+                receiveCash: document.getElementById("tradeReceiveCash")?.value,
+                givePieces: [...(document.getElementById("tradeGivePieces")?.selectedOptions || [])].map(option => option.value),
+                receivePieces: [...(document.getElementById("tradeReceivePieces")?.selectedOptions || [])].map(option => option.value)
+            });
+        }
+        const offers = state.tradeOffers.filter(offer => offer.expiresAt > Date.now());
+        panel.innerHTML = offers.length ? offers.map(offer => {
+            const incoming = offer.to === actor;
+            const describe = (color, cash, ids) => `${cash ? `$${fmt(cash)}` : ""}${ids.length ? `${cash ? " + " : ""}${ids.map(id => findTradePiece(id, color)?.unit).filter(Boolean).map(unit => pieceName(unit, color)).join(", ")}` : ""}` || langText("trade.nothing", "없음");
+            const body = incoming
+                ? `${sideName(offer.from)}: ${describe(offer.from, offer.giveCash, offer.givePieces)} → ${describe(offer.to, offer.receiveCash, offer.receivePieces)}`
+                : `${langText("trade.youOffer", "내 제안")}: ${describe(offer.from, offer.giveCash, offer.givePieces)} → ${describe(offer.to, offer.receiveCash, offer.receivePieces)}`;
+            const actions = incoming
+                ? `<button type="button" data-trade-action="accept" data-id="${offer.id}">${langText("trade.accept", "수락")}</button><button type="button" data-trade-action="reject" data-id="${offer.id}">${langText("trade.reject", "거절")}</button>`
+                : offer.from === actor ? `<button type="button" data-trade-action="cancel" data-id="${offer.id}">${langText("trade.cancel", "취소")}</button>` : "";
+            return `<article class="trade-offer"><span>${body}</span><small>${Math.max(0, Math.ceil((offer.expiresAt - Date.now()) / 1000))}s</small><div>${actions}</div></article>`;
+        }).join("") : `<p class="hint">${langText("trade.emptyList", "진행 중인 거래 제안이 없어.")}</p>`;
+        panel.querySelectorAll("[data-trade-action]").forEach(button => button.addEventListener("click", () => dispatchTrade({op: button.dataset.tradeAction, id: Number(button.dataset.id)})));
+    }
+
     function bindControls() {
         document
             .getElementById("endTurnBtn")
@@ -3182,7 +3363,7 @@ function buildSpecialShop() {
             return;
         if (
             state.mode &&
-            ["buy", "special-buy", "teleport", "taxi-passenger", "taxi-destination", "piece-ability-target", "warehouse-deploy"].includes(state.mode) &&
+            ["buy", "special-buy", "facility-buy", "ssm-target", "teleport", "taxi-passenger", "taxi-destination", "piece-ability-target", "warehouse-deploy"].includes(state.mode) &&
             !canControlCurrentTurn()
         )
             return rejectRemoteTurn();
@@ -3210,7 +3391,36 @@ function buildSpecialShop() {
             return;
         }
         const p = state.board[r][c];
+        const facility = window.WarfareRules.facilityAt(state, r, c);
         const key = sqName(r, c);
+
+        if (state.mode === "facility-buy") {
+            if (multiplayerRole() === "guest")
+                window.multiplayer.sendAction({type: "warfare", op: "place", kind: state.pendingFacilityKind, r, c});
+            else
+                placeFacility(state.turn, state.pendingFacilityKind, r, c);
+            if (multiplayerRole() === "guest") clearMode();
+            return;
+        }
+        if (state.mode === "ssm-target") {
+            const pending = state.pendingMissile;
+            if (!pending)
+                return clearMode();
+            if (pending.targets.some(square => square.r === r && square.c === c))
+                return log(langText("warfare.duplicateTarget", "두 미사일은 서로 다른 칸을 공격해야 해."), "bad");
+            pending.targets.push({r, c});
+            if (pending.targets.length < pending.count) {
+                log(langText("warfare.chooseSecondTarget", "두 번째 미사일 목표 칸을 선택해."), "gold");
+                return render();
+            }
+            if (multiplayerRole() === "guest")
+                window.multiplayer.sendAction({type: "warfare", op: "launch", id: pending.launcherId, targets: pending.targets});
+            else
+                launchMissiles(state.turn, pending.launcherId, pending.targets);
+            state.pendingMissile = null;
+            state.mode = null;
+            return;
+        }
 
         if (state.mode === "buy" || state.mode === "special-buy") {
             if (multiplayerRole() === "guest" && state.turn !== multiplayerColorForRole("guest"))
@@ -3237,6 +3447,13 @@ function buildSpecialShop() {
             return finishTeleport(r, c);
         }
         if (state.mode === "taxi-passenger") {
+            if (facility?.color === state.turn) {
+                state.abilityPassenger = {facilityId: facility.id, r, c};
+                state.mode = "taxi-destination";
+                log(langText("warfare.taxiFacilitySelected", "시설에 택시를 태웠어. 택시가 이동할 빈 칸을 골라."), "gold");
+                render();
+                return;
+            }
             if (!p || p.color !== state.turn || p.type === "k" || isKingLike(p))
                 return log(langText("notice.taxiPassenger", "택시가 태울 아군 기물을 선택해."), "bad");
             state.abilityPassenger = {
@@ -3252,7 +3469,7 @@ function buildSpecialShop() {
             return;
         }
         if (state.mode === "taxi-destination" || state.mode === "piece-ability-target") {
-            if (state.mode === "taxi-destination" && p)
+            if (state.mode === "taxi-destination" && (p || facility))
                 return log(langText("notice.taxiEmpty", "택시는 빈 칸으로 이동해야 해."), "bad");
             if (state.mode === "piece-ability-target" && state.pendingAbilityId === "paid_same_color_warp" && p)
                 return log(langText("notice.warpEmpty", "워프 목적지는 빈 칸이어야 해."), "bad");
@@ -3274,6 +3491,15 @@ function buildSpecialShop() {
                     .multiplayer
                     .sendAction({type: "pieceAbility", id, source, target, passenger});
             return executePieceAbility(id, source, target, passenger);
+        }
+
+        if (facility) {
+            state.selectedFacilityId = facility.id;
+            state.selected = null;
+            state.legalTargets = [];
+            render();
+            renderTileInfo(key);
+            return;
         }
 
         const isLegal = state
@@ -3298,6 +3524,8 @@ function buildSpecialShop() {
     function clearMode() {
         state.mode = null;
         state.pendingWarehouseId = null;
+        state.pendingFacilityKind = null;
+        state.pendingMissile = null;
         state.pendingPiece = null;
         state.pendingSpecialId = null;
         state.pendingAbilityId = null;
@@ -3339,6 +3567,11 @@ function buildSpecialShop() {
             return {
                 ok: false,
                 reason: langText("orbital.notStarted", "게임이 시작되지 않았어.")
+            };
+        if (state.orbitalCannons[state.turn]?.disabled)
+            return {
+                ok: false,
+                reason: langText("warfare.cannonDisabledStatus", "오비탈 캐논이 무력화됐어. 수리해야 다시 쏠 수 있어.")
             };
         if (p.money < cfg.price)
             return {
@@ -3408,7 +3641,8 @@ function buildSpecialShop() {
             return log(langText("notice.orbitalInvalidTarget", "궤도 빔 목표 좌표가 잘못됐어."), "bad");
         const shooter = state.turn,
             affectedSquares = getOrbitalStrikeSquares(target),
-            destroyedPieces = [];
+            destroyedPieces = [],
+            destroyedFacilities = [];
         let friendlyDamage = 0,
             enemyDamage = 0,
             whiteKing = false,
@@ -3434,6 +3668,14 @@ function buildSpecialShop() {
         current().money -= CFG.orbitalStrike.price;
         current().ap -= CFG.orbitalStrike.apCost;
         for (const cell of affectedSquares) {
+            const facility = window.WarfareRules.facilityAt(state, cell.r, cell.c);
+            if (facility) {
+                const value = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind));
+                destroyedFacilities.push({r: cell.r, c: cell.c, color: facility.color, kind: facility.kind, value});
+                if (facility.color === shooter) friendlyDamage += value;
+                else enemyDamage += value;
+                state.facilities = state.facilities.filter(item => item.id !== facility.id);
+            }
             const p = state.board[cell.r][cell.c];
             if (!p)
                 continue;
@@ -3466,6 +3708,7 @@ function buildSpecialShop() {
             boardPieces,
             affectedSquares,
             destroyedPieces,
+            destroyedFacilities,
             friendlyDamage,
             enemyDamage,
             kingDestroyed: {
@@ -3619,6 +3862,334 @@ function buildSpecialShop() {
         state.pendingPiece = null;
         render();
     }
+    function warfareFacilityName(kind) {
+        return langText(`warfare.${kind === "launcher" ? "launcher" : "turret"}`, kind === "launcher" ? "미사일 발사대" : "대공포탑");
+    }
+    function warfareMissileName(type) {
+        return langText(`warfare.${type === "orbitalBreaker" ? "orbitalBreaker" : type}`, {
+            ssm: "지대지 미사일",
+            patriot: "패트리엇",
+            orbitalBreaker: "궤도파괴미사일"
+        }[type] || type);
+    }
+    function startFacilityPurchase(kind) {
+        if (!canControlCurrentTurn())
+            return rejectRemoteTurn();
+        if (!economyFeature("facilities"))
+            return log(langText("expansion.disabled", "이 프리셋에서 비활성화됨"), "bad");
+        const limit = kind === "launcher" ? state.warfareSettings.launcherLimit : state.warfareSettings.turretLimit;
+        if (window.WarfareRules.owned(state, state.turn, kind).length >= limit)
+            return log(langText("warfare.limit", "시설 개수 제한에 도달했어."), "bad");
+        const price = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, kind));
+        if (current().money < price && !hasCreditLine())
+            return log(langText("log.notEnoughFunds", "{piece}: 돈 부족 ({amount} 필요)", {
+                piece: warfareFacilityName(kind), amount: fmt(price)
+            }), "bad");
+        if (current().ap < 1)
+            return log(langText("notice.buyAP", "구매 AP가 부족해."), "bad");
+        state.mode = "facility-buy";
+        state.pendingFacilityKind = kind;
+        log(langText("warfare.placeHint", "자기 진영의 빈 칸을 선택해."), "gold");
+        render();
+    }
+    function placeFacility(color, kind, r, c) {
+        if (!state.started || state.gameOver || state.turn !== color || !economyFeature("facilities"))
+            return false;
+        if (!homeZone(color, r) || state.board[r]?.[c] || window.WarfareRules.facilityAt(state, r, c))
+            return log(langText("notice.homeEmpty", "자기 진영의 빈 칸에만 배치할 수 있어."), "bad");
+        const price = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, kind));
+        if (!purchaseAndAP(price, 1, warfareFacilityName(kind)))
+            return false;
+        const facility = window.WarfareRules.place(state, color, kind, r, c, (row, col) => homeZone(color, row) && !state.board[row]?.[col]);
+        if (!facility) {
+            current().money += price;
+            current().ap++;
+            return log(langText("warfare.limit", "시설 개수 제한에 도달했어."), "bad");
+        }
+        state.mode = null;
+        state.pendingFacilityKind = null;
+        state.selectedFacilityId = facility.id;
+        log(langText("log.piecePlaced", "{square}에 {piece} 배치 -{price} / 1 AP", {
+            square: sqName(r, c), piece: warfareFacilityName(kind), price: fmt(price)
+        }), "gold");
+        playSound("buy");
+        render();
+        return true;
+    }
+    function repairFacility(color, id) {
+        if (!canControlCurrentTurn() || state.turn !== color)
+            return rejectRemoteTurn();
+        const facility = state.facilities.find(item => item.id === Number(id) && item.color === color);
+        if (!facility)
+            return false;
+        const price = economyPrice(Math.ceil(window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind) * state.warfareSettings.repairCostRate));
+        const result = window.WarfareRules.repair(state, color, Number(id), current(), current().ownTurns,
+            (amount, ap) => payAndAP(economyPrice(amount), ap, warfareFacilityName(facility.kind)));
+        if (!result)
+            return log(langText("warfare.repairWait", "시설이 이미 수리됐거나 대기시간 중이야."), "bad");
+        state.selectedFacilityId = facility.id;
+        log(langText("warfare.repaired", "{facility} 수리 완료 · -{amount} / 1 AP", {
+            facility: warfareFacilityName(facility.kind), amount: fmt(price)
+        }), "good");
+        render();
+        return true;
+    }
+    function sellFacility(color, id) {
+        if (!canControlCurrentTurn() || state.turn !== color)
+            return rejectRemoteTurn();
+        const facility = state.facilities.find(item => item.id === Number(id) && item.color === color);
+        if (!facility || !useAP(1, langText("warfare.sell", "시설 판매")))
+            return false;
+        const base = window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind) +
+            facility.ammo.reduce((sum, type) => sum + (state.warfareSettings.missilePrices[window.WarfareRules.MISSILES[type]?.priceKey] || 0), 0);
+        const amount = Math.round(economyPrice(base) * CFG.sellRatio);
+        state.facilities = state.facilities.filter(item => item.id !== facility.id);
+        current().money += amount;
+        state.selectedFacilityId = null;
+        log(langText("warfare.sold", "{facility} 판매 +{amount}.", {
+            facility: warfareFacilityName(facility.kind), amount: fmt(amount)
+        }), "good");
+        render();
+        return true;
+    }
+    function loadMissiles(color, id, type, count) {
+        if (!canControlCurrentTurn() || state.turn !== color || !economyFeature("missiles"))
+            return false;
+        const result = window.WarfareRules.loadMissiles(state, color, Number(id), type, Number(count), current(),
+            (amount, ap) => purchaseAndAP(economyPrice(amount), ap, warfareMissileName(type)));
+        if (!result)
+            return log(langText("warfare.loadFailed", "장전할 수 없어. AP·자금·발사대 용량을 확인해."), "bad");
+        log(langText("log.piecePlaced", "발사대에 {piece} {count}발 장전 · -{price} / 1 AP", {
+            piece: warfareMissileName(type), count: result.amount, price: fmt(economyPrice(result.price))
+        }), "gold");
+        render();
+        return true;
+    }
+    function launchMissiles(color, id, targets) {
+        if (!canControlCurrentTurn() || state.turn !== color || !economyFeature("missiles"))
+            return false;
+        const launcher = state.facilities.find(item => item.id === Number(id) && item.color === color && item.kind === "launcher");
+        const squares = Array.isArray(targets) ? targets.filter(item => Number.isInteger(item?.r) && Number.isInteger(item?.c) && inBounds(item.r, item.c)) : [];
+        if (!launcher || !squares.length || squares.length > 2 || new Set(squares.map(item => `${item.r},${item.c}`)).size !== squares.length)
+            return log(langText("warfare.noLauncher", "작동하는 발사대가 없어."), "bad");
+        const count = squares.length;
+        const selectedAmmo = [];
+        for (let i = 0; i < launcher.ammo.length && selectedAmmo.length < count; i++)
+            if (launcher.ammo[i] === "ssm") selectedAmmo.push(i);
+        if (selectedAmmo.length !== count)
+            return log(langText("warfare.noAmmo", "지대지 미사일이 충분히 장전되어 있지 않아."), "bad");
+        if (current().ap < 2)
+            return log(langText("log.apRequired", "지대지 미사일 발사에는 2 AP가 필요해."), "bad");
+        useAP(2, langText("warfare.ssm", "지대지 미사일"));
+        for (const index of selectedAmmo.reverse()) launcher.ammo.splice(index, 1);
+        current().missileFiredThisTurn = true;
+        const missiles = [];
+        for (const target of squares) {
+            const defense = window.WarfareRules.resolveDefenses(state, color, target, "ssm", Math.random, {r: launcher.r, c: launcher.c});
+            const missile = {source: {r: launcher.r, c: launcher.c}, target, defenses: defense.defenses, intercepted: defense.intercepted, hit: false};
+            missiles.push(missile);
+            if (defense.intercepted) {
+                const last = defense.defenses.at(-1);
+                log(langText("warfare.missileIntercepted", "{missile}이(가) {defense}에 요격됐어.", {
+                    missile: warfareMissileName("ssm"), defense: last?.kind === "patriot" ? warfareMissileName("patriot") : warfareFacilityName("turret")
+                }), "gold");
+                continue;
+            }
+            const facility = window.WarfareRules.facilityAt(state, target.r, target.c);
+            if (facility) {
+                const owner = facility.color;
+                const value = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind));
+                state.facilities = state.facilities.filter(item => item.id !== facility.id);
+                if (owner !== color) current().money += value;
+                missile.hit = true;
+                log(langText("warfare.facilityDestroyed", "{square}의 {facility} 시설이 파괴됐어.", {
+                    square: sqName(target.r, target.c), facility: warfareFacilityName(facility.kind)
+                }), "bad");
+                continue;
+            }
+            const victim = state.board[target.r][target.c];
+            if (!victim) continue;
+            const king = isKingLike(victim);
+            if (king && Math.random() >= state.warfareSettings.kingMissileDestructionChance) {
+                log(langText("warfare.missileMissedKing", "킹을 노린 미사일이 빗나갔어."), "gold");
+                continue;
+            }
+            if (king && state.players[victim.color].insurance) {
+                state.players[victim.color].insurance = false;
+                log(langText("log.insuranceSaved", "{v0} 킹 포획을 부활 보험이 막았어.", {v0: sideName(victim.color)}), "gold");
+                continue;
+            }
+            state.board[target.r][target.c] = null;
+            missile.hit = true;
+            if (king)
+                finishGame(color, `${sideName(victim.color)} 킹 미사일 격파`, "result.kingCaptured", {side: victim.color});
+        }
+        state.lastWarfareEvent = {id: `${Date.now()}-${++state.warfareEventSerial}`, type: "missile", missiles, roundsPerMinute: state.warfareSettings.turretRoundsPerMinute, animations: state.warfareSettings.animationsEnabled};
+        state.engineRevision++;
+        render();
+        return true;
+    }
+    function launchOrbitalBreaker(color, id) {
+        if (!canControlCurrentTurn() || state.turn !== color || !economyFeature("missiles"))
+            return false;
+        const launcher = state.facilities.find(item => item.id === Number(id) && item.color === color && item.kind === "launcher");
+        const ammoIndex = launcher?.ammo.indexOf("orbitalBreaker") ?? -1;
+        const p = state.players[color], enemy = enemyColor(color);
+        if (!launcher || ammoIndex < 0)
+            return log(langText("warfare.noAmmo", "궤도파괴미사일이 장전되어 있지 않아."), "bad");
+        if (p.orbitalBreakerLastFireOwnTurn >= 0 && p.ownTurns - p.orbitalBreakerLastFireOwnTurn < state.warfareSettings.orbitalBreakerCooldownOwnTurns)
+            return log(langText("warfare.cannonCooldown", "궤도파괴미사일은 내 턴 {turns}회 뒤에 다시 발사할 수 있어.", {
+                turns: state.warfareSettings.orbitalBreakerCooldownOwnTurns - (p.ownTurns - p.orbitalBreakerLastFireOwnTurn)
+            }), "bad");
+        if (p.ap < state.warfareSettings.orbitalBreakerAp)
+            return log(langText("log.apRequired", "궤도파괴미사일 발사 AP가 부족해."), "bad");
+        const target = findKing(enemy) || {r: enemy === "w" ? 7 : 0, c: 4};
+        useAP(state.warfareSettings.orbitalBreakerAp, warfareMissileName("orbitalBreaker"));
+        launcher.ammo.splice(ammoIndex, 1);
+        p.orbitalBreakerLastFireOwnTurn = p.ownTurns;
+        const defense = window.WarfareRules.resolveDefenses(state, color, target, "orbitalBreaker", Math.random, {r: launcher.r, c: launcher.c});
+        const missile = {source: {r: launcher.r, c: launcher.c}, target, defenses: defense.defenses, intercepted: defense.intercepted, hit: !defense.intercepted};
+        if (!defense.intercepted)
+            state.orbitalCannons[enemy].disabled = true;
+        else
+            log(langText("warfare.missileIntercepted", "궤도파괴미사일이 패트리엇에 요격됐어."), "gold");
+        if (!defense.intercepted)
+            log(langText("warfare.cannonDisabled", "궤도파괴미사일이 {side} 오비탈 캐논을 무력화했어.", {side: sideName(enemy)}), "bad");
+        state.lastWarfareEvent = {id: `${Date.now()}-${++state.warfareEventSerial}`, type: "orbitalBreaker", missiles: [missile], roundsPerMinute: state.warfareSettings.turretRoundsPerMinute, animations: state.warfareSettings.animationsEnabled};
+        state.engineRevision++;
+        render();
+        return true;
+    }
+    function repairOrbitalCannon(color) {
+        if (!canControlCurrentTurn() || state.turn !== color)
+            return rejectRemoteTurn();
+        if (!state.orbitalCannons[color]?.disabled)
+            return false;
+        const cost = economyPrice(state.warfareSettings.orbitalCannonRepairCost);
+        if (!payAndAP(cost, 2, langText("warfare.cannonRepair", "오비탈 캐논 수리 · 2 AP")))
+            return false;
+        state.orbitalCannons[color].disabled = false;
+        log(langText("warfare.cannonRepaired", "오비탈 캐논을 {cost}에 수리했어.", {cost: fmt(cost)}), "good");
+        render();
+        return true;
+    }
+    function handleWarfareAction(color, action) {
+        if (!action || !state.started || state.gameOver || state.turn !== color)
+            return false;
+        if (action.op === "place") return placeFacility(color, action.kind, action.r, action.c);
+        if (action.op === "repair") return repairFacility(color, action.id);
+        if (action.op === "sell") return sellFacility(color, action.id);
+        if (action.op === "load") return loadMissiles(color, action.id, action.missile, action.count);
+        if (action.op === "launch") return launchMissiles(color, action.id, action.targets);
+        if (action.op === "orbitalBreaker") return launchOrbitalBreaker(color, action.id);
+        if (action.op === "orbitalRepair") return repairOrbitalCannon(color);
+        if (action.op === "toggleDefense") {
+            const facility = state.facilities.find(item => item.id === Number(action.id) && item.color === color);
+            if (!facility) return false;
+            facility.autoDefense = action.enabled === true;
+            render();
+            return true;
+        }
+        return false;
+    }
+    window.handleWarfareAction = handleWarfareAction;
+    function tradePieceOptions(color) {
+        const options = [];
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+            const unit = state.board[r][c];
+            if (!unit || unit.color !== color || isKingLike(unit)) continue;
+            options.push({id: String(unit.id), label: `${sqName(r, c)} · ${pieceName(unit, color)}`});
+        }
+        return options;
+    }
+    function findTradePiece(token, color) {
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+            const unit = state.board[r][c];
+            if (String(unit?.id) === String(token) && unit.color === color && !isKingLike(unit)) return {unit, r, c};
+        }
+        return null;
+    }
+    function tradeHomeSquares(color, count) {
+        const squares = [];
+        for (let r = color === "w" ? 7 : 0; color === "w" ? r >= 6 : r <= 1; r += color === "w" ? -1 : 1)
+            for (let c = 0; c < 8; c++) if (!state.board[r][c] && !window.WarfareRules.facilityAt(state, r, c)) squares.push({r, c});
+        return squares.length >= count ? squares.slice(0, count) : null;
+    }
+    function handleTradeAction(color, action) {
+        if (!state.started || state.gameOver || !["w", "b"].includes(color) || !action) return false;
+        const now = Date.now();
+        state.tradeOffers = state.tradeOffers.filter(offer => offer.expiresAt > now);
+        const reject = message => { log(message, "bad"); render(); return false; };
+        if (action.op === "offer") {
+            if (state.turn !== color) return reject(langText("trade.turnOnly", "네 턴에만 거래를 제안할 수 있어."));
+            const giveCash = Math.max(0, Math.floor(Number(action.giveCash) || 0));
+            const receiveCash = Math.max(0, Math.floor(Number(action.receiveCash) || 0));
+            const givePieces = [...new Set((action.givePieces || []).map(String))];
+            const receivePieces = [...new Set((action.receivePieces || []).map(String))];
+            const opponent = enemyColor(color);
+            if (current().ap < 1 || giveCash > state.players[color].money || receiveCash > state.players[opponent].money)
+                return reject(langText("trade.resources", "제안할 AP나 현금이 부족해."));
+            if (givePieces.some(id => !findTradePiece(id, color)) || receivePieces.some(id => !findTradePiece(id, opponent)))
+                return reject(langText("trade.piecesChanged", "제안한 기물이 이미 움직였거나 바뀌었어."));
+            if (!giveCash && !receiveCash && !givePieces.length && !receivePieces.length)
+                return reject(langText("trade.empty", "현금이나 기물을 하나 이상 넣어줘."));
+            state.players[color].ap--;
+            const offer = {id: ++state.tradeSerial, from: color, to: opponent, giveCash, receiveCash, givePieces, receivePieces, createdAt: now, expiresAt: now + 60000};
+            state.tradeOffers.push(offer);
+            log(langText("trade.sent", "거래 제안 #{id} 보냄. 1분 안에 수락해야 해.", {id: offer.id}), "gold");
+            render();
+            return true;
+        }
+        const offer = state.tradeOffers.find(item => item.id === Number(action.id));
+        if (!offer || offer.expiresAt <= now) return reject(langText("trade.expired", "거래 제안이 만료됐어."));
+        if (action.op === "cancel") {
+            if (offer.from !== color) return false;
+            state.tradeOffers = state.tradeOffers.filter(item => item !== offer);
+            log(langText("trade.cancelled", "거래 제안을 취소했어."), "gold");
+            render(); return true;
+        }
+        if (offer.to !== color) return false;
+        if (action.op === "reject") {
+            state.tradeOffers = state.tradeOffers.filter(item => item !== offer);
+            log(langText("trade.rejected", "거래 제안을 거절했어."), "gold");
+            render(); return true;
+        }
+        if (action.op !== "accept") return false;
+        const from = offer.from, to = offer.to;
+        if (state.players[from].money < offer.giveCash || state.players[to].money < offer.receiveCash)
+            return reject(langText("trade.resources", "거래에 필요한 현금이 부족해."));
+        const giving = offer.givePieces.map(id => findTradePiece(id, from));
+        const receiving = offer.receivePieces.map(id => findTradePiece(id, to));
+        if (giving.some(item => !item) || receiving.some(item => !item))
+            return reject(langText("trade.piecesChanged", "제안한 기물이 이미 움직였거나 바뀌었어."));
+        for (const item of [...giving, ...receiving]) state.board[item.r][item.c] = null;
+        const giveSquares = tradeHomeSquares(from, receiving.length);
+        const receiveSquares = tradeHomeSquares(to, giving.length);
+        if (!giveSquares || !receiveSquares) {
+            for (const item of giving) state.board[item.r][item.c] = item.unit;
+            for (const item of receiving) state.board[item.r][item.c] = item.unit;
+            return reject(langText("trade.noRoom", "받은 기물을 둘 자기 진영 빈칸이 부족해."));
+        }
+        state.players[from].money += offer.receiveCash - offer.giveCash;
+        state.players[to].money += offer.giveCash - offer.receiveCash;
+        const transfer = (items, recipient, squares) => items.forEach(({unit}, index) => {
+            unit.color = recipient;
+            unit.moved = false;
+            unit.purchaseLocked = true;
+            unit.active = false;
+            unit.activationTurn = state.turnNo + 1;
+            unit.attackLockedTurns = 3;
+            const square = squares[index];
+            state.board[square.r][square.c] = unit;
+        });
+        transfer(giving, to, receiveSquares);
+        transfer(receiving, from, giveSquares);
+        state.tradeOffers = state.tradeOffers.filter(item => item !== offer);
+        log(langText("trade.completed", "거래 #{id} 완료. 기물은 각 진영의 빈칸에 배치했어.", {id: offer.id}), "good");
+        render();
+        return true;
+    }
+    window.handleTradeAction = handleTradeAction;
     function finishSpecialPurchase(r, c) {
         const id = state.pendingSpecialId,
             def = specialDef(id);
@@ -3695,7 +4266,7 @@ function buildSpecialShop() {
         clearMode();
     }
 
-    function pseudoMoves(r, c, board = state.board, attackOnly = false) {
+    function rawPseudoMoves(r, c, board = state.board, attackOnly = false) {
         const p = board[r][c];
         if (!p)
             return [];
@@ -3949,6 +4520,28 @@ function buildSpecialShop() {
         return out.filter(x => inBounds(x.r, x.c));
     }
 
+    function pseudoMoves(r, c, board = state.board, attackOnly = false) {
+        const piece = board[r]?.[c];
+        if (!piece)
+            return [];
+        return rawPseudoMoves(r, c, board, attackOnly).filter(target => {
+            const blocker = window.WarfareRules.facilityAt(state, target.r, target.c);
+            if (blocker?.color === piece.color)
+                return false;
+            const dr = Math.sign(target.r - r), dc = Math.sign(target.c - c);
+            const aligned = dr === 0 || dc === 0 || Math.abs(target.r - r) === Math.abs(target.c - c);
+            if (!aligned)
+                return true;
+            let rr = r + dr, cc = c + dc;
+            while (rr !== target.r || cc !== target.c) {
+                if (window.WarfareRules.facilityAt(state, rr, cc))
+                    return false;
+                rr += dr;
+                cc += dc;
+            }
+            return true;
+        });
+    }
     function isSquareAttacked(r, c, byColor, board = state.board) {
         for (let rr = 0; rr < 8; rr++)
             for (let cc = 0; cc < 8; cc++) {
@@ -4350,6 +4943,9 @@ function buildSpecialShop() {
                     const target = state.board[r][c];
                     if (target && target.id !== moving.id && Math.max(Math.abs(r - to.r), Math.abs(c - to.c)) <= sourceRadius)
                         candidates.push({r, c});
+                    const facility = window.WarfareRules.facilityAt(state, r, c);
+                    if (facility && Math.max(Math.abs(r - to.r), Math.abs(c - to.c)) <= sourceRadius)
+                        candidates.push({facilityId: facility.id, r, c});
                     }
                 if (!candidates.length)
                     continue;
@@ -4361,17 +4957,26 @@ function buildSpecialShop() {
                 for (let dc = -destinationRadius; dc <= destinationRadius; dc++) {
                     const r = to.r + dr,
                         c = to.c + dc;
-                    if (inBounds(r, c) && !state.board[r][c])
+                    if (inBounds(r, c) && !state.board[r][c] && !window.WarfareRules.facilityAt(state, r, c))
                         destinations.push({r, c});
                     }
                 if (destinations.length) {
                     const destination = destinations[Math.floor(Math.random() * destinations.length)];
-                    state.board[destination.r][destination.c] = {
-                        ...state.board[target.r][target.c],
-                        moved: true
-                    };
-                    state.board[target.r][target.c] = null;
-                    log(langText("log.magnetPulled", "자석이 주변 기물을 끌어왔습니다."), "gold");
+                    if (target.facilityId) {
+                        const facility = state.facilities.find(item => item.id === target.facilityId);
+                        if (facility) {
+                            facility.r = destination.r;
+                            facility.c = destination.c;
+                            log(langText("warfare.magnetPulled", "자석이 주변 시설을 끌어왔어."), "gold");
+                        }
+                    } else {
+                        state.board[destination.r][destination.c] = {
+                            ...state.board[target.r][target.c],
+                            moved: true
+                        };
+                        state.board[target.r][target.c] = null;
+                        log(langText("log.magnetPulled", "자석이 주변 기물을 끌어왔습니다."), "gold");
+                    }
                 }
             }
     }
@@ -4488,11 +5093,15 @@ function buildSpecialShop() {
                 c: tc
             });
         const captured = state.board[moveInfo.capture.r][moveInfo.capture.c],
+            targetFacility = window.WarfareRules.facilityAt(state, tr, tc),
             previousEnPassant = state.enPassant;
+        let facilityCaptured = null;
         if (!moving || moving.color !== state.turn)
             return;
         if (!legalMovesFor(fr, fc).some(target => target.r === tr && target.c === tc))
             return;
+        if (captured && pl.missileFiredThisTurn)
+            return log(langText("warfare.attackBlocked", "이 턴에는 미사일 발사 후 일반 포획을 할 수 없어."), "bad");
         const rangedCapture = isRangedCapture(moving, {
             r: tr,
             c: tc
@@ -4511,6 +5120,32 @@ function buildSpecialShop() {
                 langText("log.inactivePiece", "{v0}은 다음 자기 턴부터 활성화돼.", {v0: pieceName(moving)}),
                 "bad"
             );
+        if (targetFacility) {
+            if (targetFacility.color === moving.color)
+                return;
+            if (pl.missileFiredThisTurn)
+                return log(langText("warfare.attackBlocked", "이 턴에는 미사일 발사 후 일반 포획을 할 수 없어."), "bad");
+            if (moving.attackLockedTurns > 0)
+                return log(langText("notice.attackLocked", "구매한 기물은 2턴 동안 공격할 수 없어."), "bad");
+            const damage = window.WarfareRules.damage(state, targetFacility);
+            pl.ap -= moveCost;
+            pl.moveUsed = true;
+            pl.extraMovePieceId = null;
+            state.engineRevision++;
+            if (!damage.destroyed) {
+                log(langText("warfare.facilityDamaged", "{square} 시설 내구도 {hp}/{max}.", {
+                    square: sqName(tr, tc), hp: damage.facility.hp, max: state.warfareSettings.facilityHp
+                }), "gold");
+                state.selected = {r: fr, c: fc};
+                state.legalTargets = [];
+                render();
+                return;
+            }
+            facilityCaptured = damage.facility;
+            log(langText("warfare.facilityDestroyed", "{square}의 {facility} 시설이 파괴됐어.", {
+                square: sqName(tr, tc), facility: warfareFacilityName(facilityCaptured.kind)
+            }), "bad");
+        }
         const enteringFortress = captured
             ?.color === moving.color && captured.specialId === "fortress";
         if (enteringFortress) {
@@ -4644,6 +5279,11 @@ function buildSpecialShop() {
                 render();
                 return;
             }
+            if (facilityCaptured && facilityCaptured.color !== moving.color) {
+                const reward = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facilityCaptured.kind));
+                current().money += reward;
+                log(langText("warfare.facilityReward", "시설 파괴 보상 +{amount}.", {amount: fmt(reward)}), "good");
+            }
             payMoveIncome(moveEffects, moving);
             const capturedEffects = runCapturedAbilityEffects(captured, {
                 r: tr,
@@ -4663,6 +5303,7 @@ function buildSpecialShop() {
                     for (let cc = tc - radius; cc <= tc + radius; cc++)
                         if (inBounds(rr, cc) && Math.max(Math.abs(rr - tr), Math.abs(cc - tc)) <= radius)
                             state.board[rr][cc] = null;
+                destroyFacilitiesInRadius(tr, tc, radius);
             log(langText("log.selfDestruct", "{v0} 자폭! 주변 {v1}칸 기물을 날려버렸어.", {
                     v0: pieceName(captured),
                     v1: radius
@@ -4718,6 +5359,7 @@ function buildSpecialShop() {
                     for (let cc = tc - radius; cc <= tc + radius; cc++)
                         if (inBounds(rr, cc) && !(rr === tr && cc === tc))
                             state.board[rr][cc] = null;
+                destroyFacilitiesInRadius(tr, tc, radius);
                         }
                     if (captureEffects.some(effect => effect.convert)) {
                 state.board[tr][tc] = {
@@ -4880,6 +5522,11 @@ function buildSpecialShop() {
             if (state.gameOver)
                 return;
             return;
+        }
+        if (facilityCaptured && facilityCaptured.color !== moving.color) {
+            const reward = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facilityCaptured.kind));
+            current().money += reward;
+            log(langText("warfare.facilityReward", "시설 파괴 보상 +{amount}.", {amount: fmt(reward)}), "good");
         }
         payMoveIncome(moveEffects, moving);
         if (moving.type === "p" && !moving.specialId && (tr === 0 || tr === 7))
@@ -5164,6 +5811,43 @@ function buildSpecialShop() {
                 v1: fmt(cost)
             }), "gold");
         } else if (id === "carry_friendly_piece") {
+            const carriedFacility = passenger?.facilityId
+                ? state.facilities.find(item => item.id === passenger.facilityId && item.color === unit.color)
+                : null;
+            if (carriedFacility) {
+                if (state.board[target.r][target.c] || window.WarfareRules.facilityAt(state, target.r, target.c) || Math.max(
+                    Math.abs(source.r - target.r),
+                    Math.abs(source.c - target.c)
+                ) > (Number(def.movement.maxDistance) || 3))
+                    return log(langText("notice.taxiInvalid", "택시 목적지 또는 시설이 올바르지 않아."), "bad");
+                let drop = null;
+                for (let radius = 1; radius <= 2 && !drop; radius++)
+                    for (let dr = -radius; dr <= radius && !drop; dr++)
+                        for (let dc = -radius; dc <= radius; dc++) {
+                            const rr = target.r + dr, cc = target.c + dc;
+                            const isTaxiSource = rr === source.r && cc === source.c;
+                            const isFacilitySource = rr === passenger.r && cc === passenger.c;
+                            if (inBounds(rr, cc) && (!state.board[rr][cc] || isTaxiSource) && (!window.WarfareRules.facilityAt(state, rr, cc) || isFacilitySource) &&
+                                (rr !== target.r || cc !== target.c) &&
+                                Math.max(Math.abs(rr - target.r), Math.abs(cc - target.c)) === radius) {
+                                drop = {r: rr, c: cc};
+                                break;
+                            }
+                        }
+                if (!drop)
+                    return log(langText("notice.noDropSquare", "시설을 내릴 칸이 없어."), "bad");
+                const cost = Number(params.moneyCost) || 250, ap = Number(params.apCost) || 1;
+                if (!payAndAP(cost, ap, langText("action.taxi", "택시 운송")))
+                    return;
+                state.board[source.r][source.c] = null;
+                state.board[target.r][target.c] = {...unit, moved: true};
+                carriedFacility.r = drop.r;
+                carriedFacility.c = drop.c;
+                visitSquare(target.r, target.c, state.turn);
+                log(langText("warfare.taxiFacilityMoved", "택시가 {facility} 시설을 {square}로 운송했어.", {
+                    facility: warfareFacilityName(carriedFacility.kind), square: sqName(drop.r, drop.c)
+                }), "gold");
+            } else {
             const rider = passenger && state.board[passenger.r]
                 ?.[passenger.c];
             if (!rider || rider === unit || (passenger.r === source.r && passenger.c === source.c) || rider.color !== unit.color || rider.type === "k" || isKingLike(rider) || state.board[target.r][target.c] || Math.max(
@@ -5213,6 +5897,7 @@ function buildSpecialShop() {
                 v1: sqName(drop.r, drop.c),
                 v2: fmt(Number(params.moneyCost) || 250)
             }), "gold");
+            }
         } else
             return log(langText("notice.abilityUnavailable", "아직 연결되지 않은 능력이야."), "bad");
         state.mode = null;
@@ -5797,6 +6482,7 @@ function buildSpecialShop() {
                                     p.ap = CFG.maxAP;
                                     p.moveUsed = false;
                                     p.extraMovePieceId = null;
+                                    p.missileFiredThisTurn = false;
                                     playSound("select");
                                     p.money += p.salary;
                                     const tax = countTax(state.turn);
@@ -7238,6 +7924,11 @@ function buildSpecialShop() {
                                                 p && p.color === state.turn && multiplayerOwnsColor(p.color) && !current().moveUsed && !state.mode && (!p.purchaseLocked || p.active)
                                             );
                                             let html = "";
+                                            const facility = window.WarfareRules.facilityAt(state, r, c);
+                                            if (facility) {
+                                                const glyph = facility.kind === "launcher" ? "\u265C" : "\u25CE";
+                                                html += `<span class="board-facility ${facility.color === "w" ? "white" : "black"}" title="${warfareFacilityName(facility.kind)} · ${facility.hp}/${state.warfareSettings.facilityHp}">${glyph}<small>${facility.hp}</small></span>`;
+                                            }
                                             if (p) {
                                                 const visual = p.specialId
                                                     ? pieceVisual(p)
@@ -7252,6 +7943,10 @@ function buildSpecialShop() {
                                                 html += `<span class="owner-mark ${state.properties[key]}"></span>`;
                                             el.innerHTML = html;
                                         });
+                                    renderWarfarePanel();
+                                    renderTradePanel();
+                                    if (state.lastWarfareEvent)
+                                        window.WarfareVfx?.play(state.lastWarfareEvent);
                                     for (const t of["p", "n", "b", "r", "q"]) {
                                         const img = document.getElementById(`shop-${t}`);
                                         if (img) {

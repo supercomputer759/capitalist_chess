@@ -36,6 +36,7 @@
       if(!pos||ownTurnCount%interval||ctx.piece.lastBlackHolePulseTurn===ownTurnCount)return null;
       let removed=0;
       for(let r=0;r<8;r++)for(let c=0;c<8;c++){const target=ctx.state.board[r][c];if(!target||target===ctx.piece||distance(pos,{r,c})>radius)continue;if(!ctx.params.affectsFriendly&&target.color===ctx.piece.color)continue;if(!ctx.params.affectsKing&&target.type==="k")continue;ctx.state.board[r][c]=null;removed++;}
+      for(const facility of [...(ctx.state.facilities||[])]){if(distance(pos,facility)>radius)continue;if(!ctx.params.affectsFriendly&&facility.color===ctx.piece.color)continue;ctx.state.facilities=ctx.state.facilities.filter(item=>item.id!==facility.id);removed++;}
       ctx.piece.lastBlackHolePulseTurn=ownTurnCount;
       return {blackHolePulse:true,removed};
     },

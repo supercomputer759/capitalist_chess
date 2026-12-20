@@ -172,6 +172,26 @@
                                     data-i18n-value="lobby.orbitalAPValue"
                                     readonly="readonly"></label>
                         </div>
+                        <details class="lobby-economy-settings warfare-settings">
+                            <summary data-i18n="warfare.settings">시설·미사일 설정</summary>
+                            <div class="lobby-settings warfare-settings-grid">
+                                <label><span data-i18n="warfare.launcherPrice">발사대 가격</span><input id="warfareLauncherPrice" type="number" min="0" step="100" value="3200"></label>
+                                <label><span data-i18n="warfare.turretPrice">대공포탑 가격</span><input id="warfareTurretPrice" type="number" min="0" step="100" value="5000"></label>
+                                <label><span data-i18n="warfare.facilityTax">시설당 세금</span><input id="warfareFacilityTax" type="number" min="0" step="10" value="100"></label>
+                                <label><span data-i18n="warfare.repairRate">수리비율 (%)</span><input id="warfareRepairRate" type="number" min="0" max="500" step="5" value="25"></label>
+                                <label><span data-i18n="warfare.ssmPrice">지대지 미사일 가격</span><input id="warfareSsmPrice" type="number" min="0" step="50" value="600"></label>
+                                <label><span data-i18n="warfare.patriotPrice">패트리엇 가격</span><input id="warfarePatriotPrice" type="number" min="0" step="50" value="1200"></label>
+                                <label><span data-i18n="warfare.obPrice">궤도파괴미사일 가격</span><input id="warfareObPrice" type="number" min="0" step="100" value="9000"></label>
+                                <label><span data-i18n="warfare.cannonRepairPrice">오비탈 캐논 수리비</span><input id="warfareCannonRepairCost" type="number" min="0" step="100" value="7200"></label>
+                                <label><span data-i18n="warfare.patriotRange">패트리엇 사거리</span><input id="warfarePatriotRange" type="number" min="0" max="7" value="4"></label>
+                                <label><span data-i18n="warfare.turretRange">대공포탑 사거리</span><input id="warfareTurretRange" type="number" min="0" max="7" value="2"></label>
+                                <label><span data-i18n="warfare.patriotChance">패트리엇 요격률 (%)</span><input id="warfarePatriotChance" type="number" min="0" max="100" value="70"></label>
+                                <label><span data-i18n="warfare.turretChance">대공포탑 요격률 (%)</span><input id="warfareTurretChance" type="number" min="0" max="100" value="60"></label>
+                                <label><span data-i18n="warfare.roundsPerMinute">포탑 발사 속도 (발/분)</span><input id="warfareRoundsPerMinute" type="number" min="60" max="12000" step="60" value="3600"></label>
+                                <label><span data-i18n="warfare.roundCost">포탑 탄환 가격</span><input id="warfareRoundCost" type="number" min="0" step="1" value="2"></label>
+                                <label><input id="warfareAnimations" type="checkbox" checked><span data-i18n="warfare.animations">미사일 애니메이션·효과</span></label>
+                            </div>
+                        </details>
                         <div class="lobby-multiplayer-tools hidden" id="lobbyMultiplayerTools">
                             <div class="lobby-host-color">
                                 <span data-i18n="lobby.chooseSide">내 진영</span>
@@ -257,7 +277,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.455</span></h1>
+                        <span>v0.456</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -451,6 +471,24 @@
                             id="specialLoadStatus"
                             data-i18n="shop.loading">특수기물 데이터 불러오는 중…</div>
                     </section>
+                    <section class="panel warfare-panel">
+                        <div class="panel-head">
+                            <h2 data-i18n="warfare.title">시설·미사일</h2>
+                            <span data-i18n="warfare.hint">시설 상점</span>
+                        </div>
+                        <div id="warfarePanel"></div>
+                    </section>
+                    <details class="panel expansion-panel" id="tradePanel">
+                        <summary data-i18n="trade.title">거래 제안</summary>
+                        <div class="trade-compose">
+                            <label><span data-i18n="trade.giveCash">내가 주는 현금</span><input id="tradeGiveCash" type="number" min="0" step="50" value="0"></label>
+                            <label><span data-i18n="trade.receiveCash">받을 현금</span><input id="tradeReceiveCash" type="number" min="0" step="50" value="0"></label>
+                            <label><span data-i18n="trade.givePieces">내 기물</span><select id="tradeGivePieces" multiple size="4"></select></label>
+                            <label><span data-i18n="trade.receivePieces">상대 기물</span><select id="tradeReceivePieces" multiple size="4"></select></label>
+                            <button id="sendTradeOffer" type="button" data-i18n="trade.send">제안 보내기 · 1 AP</button>
+                        </div>
+                        <div id="tradeOffersList"></div>
+                    </details>
                     <section class="panel economy-panel">
                         <div class="panel-head">
                             <h2 data-i18n="economy.title">노동 · 현금흐름</h2>
@@ -644,6 +682,8 @@
         <script src="js/stockfishEngine.js"></script>
         <script src="js/economyRules.js"></script>
         <script src="js/economyUI.js"></script>
+        <script src="js/warfareRules.js"></script>
+        <script src="js/warfareVfx.js"></script>
         <script src="js/setupEditor.js"></script>
         <script src="game.js"></script>
     </body>
