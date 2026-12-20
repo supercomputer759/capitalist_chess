@@ -224,6 +224,8 @@ const state = {
     orbitalCannons: {w: {disabled: false}, b: {disabled: false}},
     warfareEventSerial: 0,
     lastWarfareEvent: null,
+    warfareResolving: false,
+    warfarePending: null,
     lobbySettings: {},
     stockfishEnabled: true,
     specialEnabled: true,
@@ -466,6 +468,8 @@ function serializeGameState() {
         orbitalCannons: state.orbitalCannons,
         warfareEventSerial: state.warfareEventSerial,
         lastWarfareEvent: state.lastWarfareEvent,
+        warfareResolving: state.warfareResolving,
+        warfarePending: state.warfarePending,
         economyRules: state.economyRules,
         auctions: state.auctions,
         auctionSerial: state.auctionSerial,
@@ -613,6 +617,9 @@ function applyGameState(snapshot) {
     };
     state.warfareEventSerial = Number(snapshot.warfareEventSerial) || 0;
     state.lastWarfareEvent = snapshot.lastWarfareEvent || null;
+    state.warfarePending = snapshot.warfarePending || null;
+    state.warfareResolving = Boolean(snapshot.warfareResolving || state.warfarePending);
+    window.scheduleWarfareResolution?.(state.warfarePending);
     state.enPassant = snapshot.enPassant || null;
     state.standardSetup = Boolean(snapshot.standardSetup);
     state.setupMode = snapshot.setupMode || "kings";
@@ -796,7 +803,7 @@ function multiplayerOwnsColor(color) {
     return true;
 }
 function canControlCurrentTurn() {
-    return state.started && !state.gameOver && multiplayerRole() !== "spectator" &&
+    return state.started && !state.gameOver && !state.warfareResolving && multiplayerRole() !== "spectator" &&
         multiplayerOwnsColor(state.turn);
 }
 function multiplayerOwnsSquare(square) {
@@ -931,6 +938,8 @@ function rejectRemoteTurn() {
 }
 window.handleMultiplayerAction = function (action) {
     if (multiplayerRole() !== "host" || !action)
+        return;
+    if (state.warfareResolving)
         return;
     const remoteColor = multiplayerColorForRole("guest") || "b";
     if (action.type === "economyExpansion")
@@ -1407,6 +1416,9 @@ function setupLobby() {
         state.orbitalCannons = {w: {disabled: false}, b: {disabled: false}};
         state.warfareEventSerial = 0;
         state.lastWarfareEvent = null;
+        state.warfareResolving = false;
+        state.warfarePending = null;
+        window.scheduleWarfareResolution?.(null);
         state.news = [];
         state.recentNewsIds = [];
         state.newsEventSerial = 0;
@@ -3064,7 +3076,12 @@ function buildSpecialShop() {
     function beginSsmAim(launcherId, count) {
         if (!canControlCurrentTurn())
             return rejectRemoteTurn();
-        state.pendingMissile = {launcherId: Number(launcherId), count: Number(count), targets: []};
+        const launcher = state.facilities.find(item => item.id === Number(launcherId) && item.color === state.turn && item.kind === "launcher");
+        const loaded = launcher?.ammo.filter(type => type === "ssm").length || 0;
+        if (!loaded)
+            return log(langText("warfare.noAmmo", "지대지 미사일이 장전되어 있지 않아."), "bad");
+        const targetCount = Math.min(2, Math.max(1, Math.floor(Number(count) || 1)), loaded);
+        state.pendingMissile = {launcherId: Number(launcherId), count: targetCount, targets: []};
         state.mode = "ssm-target";
         log(langText("warfare.chooseTarget", "미사일이 공격할 칸을 선택해."), "gold");
         render();
@@ -3359,7 +3376,7 @@ function buildSpecialShop() {
     }
 
     function clickSquare(r, c) {
-        if (state.gameOver)
+        if (state.gameOver || state.warfareResolving)
             return;
         if (
             state.mode &&
@@ -3965,12 +3982,85 @@ function buildSpecialShop() {
         render();
         return true;
     }
+    let warfareResolveTimerId = null;
+    let scheduledWarfarePendingId = null;
+    function scheduleWarfareResolution(pending = state.warfarePending) {
+        if (pending && scheduledWarfarePendingId === pending.id && warfareResolveTimerId !== null) return;
+        if (warfareResolveTimerId !== null) {
+            clearTimeout(warfareResolveTimerId);
+            warfareResolveTimerId = null;
+        }
+        scheduledWarfarePendingId = null;
+        if (!pending || !state.warfareResolving) return;
+        const role = multiplayerRole();
+        if (role && role !== "host") return;
+        scheduledWarfarePendingId = pending.id;
+        warfareResolveTimerId = setTimeout(() => {
+            warfareResolveTimerId = null;
+            scheduledWarfarePendingId = null;
+            resolvePendingWarfare(pending.id);
+        }, Math.max(0, Number(pending.resolveAt) - Date.now()));
+    }
+    window.scheduleWarfareResolution = scheduleWarfareResolution;
+
+    function resolvePendingWarfare(pendingId) {
+        const pending = state.warfarePending;
+        if (!state.warfareResolving || !pending || pending.id !== pendingId) return false;
+        let winner = null;
+        for (const outcome of pending.outcomes || []) {
+            if (outcome.kind === "intercepted") {
+                const defense = outcome.defense === "patriot" ? warfareMissileName("patriot") : warfareFacilityName("turret");
+                log(langText("warfare.missileIntercepted", "{missile} was intercepted by {defense}.", {missile: warfareMissileName("ssm"), defense}), "gold");
+                continue;
+            }
+            if (outcome.kind === "facility") {
+                const facility = state.facilities.find(item => item.id === outcome.facilityId && item.r === outcome.target.r && item.c === outcome.target.c);
+                if (!facility) continue;
+                state.facilities = state.facilities.filter(item => item.id !== facility.id);
+                if (facility.color !== pending.color) {
+                    const reward = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind));
+                    state.players[pending.color].money += reward;
+                    log(langText("warfare.facilityReward", "Facility destruction reward +{amount}.", {amount: fmt(reward)}), "good");
+                }
+                log(langText("warfare.facilityDestroyed", "The {facility} at {square} was destroyed.", {square: sqName(outcome.target.r, outcome.target.c), facility: warfareFacilityName(facility.kind)}), "bad");
+                continue;
+            }
+            if (outcome.kind === "kingMiss") {
+                log(langText("warfare.missileMissedKing", "The missile missed the king."), "gold");
+                continue;
+            }
+            if (outcome.kind === "insurance") {
+                const owner = state.players[outcome.color];
+                if (owner?.insurance) {
+                    owner.insurance = false;
+                    log(langText("log.insuranceSaved", "{v0}'s king insurance stopped the missile.", {v0: sideName(outcome.color)}), "gold");
+                }
+                continue;
+            }
+            if (outcome.kind !== "piece" && outcome.kind !== "king") continue;
+            const victim = state.board[outcome.target.r]?.[outcome.target.c];
+            if (!victim || victim.id !== outcome.pieceId) continue;
+            state.board[outcome.target.r][outcome.target.c] = null;
+            if (outcome.kind === "king") winner = pending.color;
+        }
+        state.warfarePending = null;
+        state.warfareResolving = false;
+        state.engineRevision++;
+        if (winner)
+            finishGame(winner, langText("warfare.kingDestroyed", "지대지 미사일 공격으로 킹이 파괴됐습니다."), "result.kingCaptured", {side: enemyColor(winner)});
+        else
+            render();
+        return true;
+    }
+
     function launchMissiles(color, id, targets) {
         if (!canControlCurrentTurn() || state.turn !== color || !economyFeature("missiles"))
             return false;
         const launcher = state.facilities.find(item => item.id === Number(id) && item.color === color && item.kind === "launcher");
-        const squares = Array.isArray(targets) ? targets.filter(item => Number.isInteger(item?.r) && Number.isInteger(item?.c) && inBounds(item.r, item.c)) : [];
-        if (!launcher || !squares.length || squares.length > 2 || new Set(squares.map(item => `${item.r},${item.c}`)).size !== squares.length)
+        const loadedCount = launcher?.ammo.filter(type => type === "ssm").length || 0;
+        const requestedSquares = Array.isArray(targets) ? targets.filter(item => Number.isInteger(item?.r) && Number.isInteger(item?.c) && inBounds(item.r, item.c)) : [];
+        const squares = requestedSquares.slice(0, Math.min(2, loadedCount));
+        if (!launcher || !squares.length || new Set(squares.map(item => `${item.r},${item.c}`)).size !== squares.length)
             return log(langText("warfare.noLauncher", "작동하는 발사대가 없어."), "bad");
         const count = squares.length;
         const selectedAmmo = [];
@@ -3984,49 +4074,56 @@ function buildSpecialShop() {
         for (const index of selectedAmmo.reverse()) launcher.ammo.splice(index, 1);
         current().missileFiredThisTurn = true;
         const missiles = [];
+        const outcomes = [];
         for (const target of squares) {
             const defense = window.WarfareRules.resolveDefenses(state, color, target, "ssm", Math.random, {r: launcher.r, c: launcher.c});
-            const missile = {source: {r: launcher.r, c: launcher.c}, target, defenses: defense.defenses, intercepted: defense.intercepted, hit: false};
+            const interceptedBy = defense.defenses.find(item => item.intercepted);
+            const interceptPoint = interceptedBy?.interceptPoint;
+            const distance = Math.max(Math.abs(target.r - launcher.r), Math.abs(target.c - launcher.c), 1);
+            const flightRatio = interceptPoint
+                ? Math.max(0.08, Math.min(0.96, Math.max(Math.abs(interceptPoint.r - launcher.r), Math.abs(interceptPoint.c - launcher.c)) / distance))
+                : 1;
+            const missile = {source: {r: launcher.r, c: launcher.c}, target, defenses: defense.defenses, intercepted: defense.intercepted, flightRatio, hit: false};
             missiles.push(missile);
             if (defense.intercepted) {
-                const last = defense.defenses.at(-1);
-                log(langText("warfare.missileIntercepted", "{missile}이(가) {defense}에 요격됐어.", {
-                    missile: warfareMissileName("ssm"), defense: last?.kind === "patriot" ? warfareMissileName("patriot") : warfareFacilityName("turret")
-                }), "gold");
+                outcomes.push({kind: "intercepted", defense: interceptedBy?.kind || "patriot"});
                 continue;
             }
             const facility = window.WarfareRules.facilityAt(state, target.r, target.c);
             if (facility) {
-                const owner = facility.color;
-                const value = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind));
-                state.facilities = state.facilities.filter(item => item.id !== facility.id);
-                if (owner !== color) current().money += value;
                 missile.hit = true;
-                log(langText("warfare.facilityDestroyed", "{square}의 {facility} 시설이 파괴됐어.", {
-                    square: sqName(target.r, target.c), facility: warfareFacilityName(facility.kind)
-                }), "bad");
+                outcomes.push({kind: "facility", facilityId: facility.id, target});
                 continue;
             }
             const victim = state.board[target.r][target.c];
-            if (!victim) continue;
+            if (!victim) {
+                outcomes.push({kind: "empty", target});
+                continue;
+            }
             const king = isKingLike(victim);
             if (king && Math.random() >= state.warfareSettings.kingMissileDestructionChance) {
-                log(langText("warfare.missileMissedKing", "킹을 노린 미사일이 빗나갔어."), "gold");
+                outcomes.push({kind: "kingMiss", target});
                 continue;
             }
             if (king && state.players[victim.color].insurance) {
-                state.players[victim.color].insurance = false;
-                log(langText("log.insuranceSaved", "{v0} 킹 포획을 부활 보험이 막았어.", {v0: sideName(victim.color)}), "gold");
+                outcomes.push({kind: "insurance", target, color: victim.color});
                 continue;
             }
-            state.board[target.r][target.c] = null;
             missile.hit = true;
-            if (king)
-                finishGame(color, `${sideName(victim.color)} 킹 미사일 격파`, "result.kingCaptured", {side: victim.color});
+            outcomes.push({kind: king ? "king" : "piece", target, pieceId: victim.id, color: victim.color});
         }
-        state.lastWarfareEvent = {id: `${Date.now()}-${++state.warfareEventSerial}`, type: "missile", missiles, roundsPerMinute: state.warfareSettings.turretRoundsPerMinute, animations: state.warfareSettings.animationsEnabled};
+        const eventId = String(Date.now()) + "-" + String(++state.warfareEventSerial);
+        state.lastWarfareEvent = {id: eventId, type: "missile", missiles, roundsPerMinute: state.warfareSettings.turretRoundsPerMinute, animations: state.warfareSettings.animationsEnabled};
+        const flightDuration = state.warfareSettings.animationsEnabled
+            ? Number(window.WarfareVfx?.flightDuration) || 5500
+            : 0;
+        const resolveDelay = Math.max(...missiles.map((missile, index) => flightDuration * missile.flightRatio + index * 190));
+        state.warfarePending = {id: eventId, color, outcomes, resolveAt: Date.now() + resolveDelay};
+        state.warfareResolving = true;
+        log(langText("warfare.launching", "지대지 미사일 {count}발을 발사했습니다. 연출이 끝나면 전투가 이어집니다.", {count: missiles.length}), "gold");
         state.engineRevision++;
         render();
+        scheduleWarfareResolution(state.warfarePending);
         return true;
     }
     function launchOrbitalBreaker(color, id) {
@@ -4074,7 +4171,7 @@ function buildSpecialShop() {
         return true;
     }
     function handleWarfareAction(color, action) {
-        if (!action || !state.started || state.gameOver || state.turn !== color)
+        if (!action || !state.started || state.gameOver || state.warfareResolving || state.turn !== color)
             return false;
         if (action.op === "place") return placeFacility(color, action.kind, action.r, action.c);
         if (action.op === "repair") return repairFacility(color, action.id);
@@ -4116,7 +4213,7 @@ function buildSpecialShop() {
         return squares.length >= count ? squares.slice(0, count) : null;
     }
     function handleTradeAction(color, action) {
-        if (!state.started || state.gameOver || !["w", "b"].includes(color) || !action) return false;
+        if (!state.started || state.gameOver || state.warfareResolving || !["w", "b"].includes(color) || !action) return false;
         const now = Date.now();
         state.tradeOffers = state.tradeOffers.filter(offer => offer.expiresAt > now);
         const reject = message => { log(message, "bad"); render(); return false; };
@@ -5059,6 +5156,8 @@ function buildSpecialShop() {
     }
 
     function makeMove(fr, fc, tr, tc, promotionType = "q") {
+        if (state.warfareResolving)
+            return false;
         if (!inBounds(fr, fc) || !inBounds(tr, tc))
             return;
         const pl = current();
@@ -6453,6 +6552,8 @@ function buildSpecialShop() {
                                 }
 
                                 function endTurn(timedOut = false, remoteAction = false) {
+                                    if (state.warfareResolving)
+                                        return false;
                                     if (state.gameOver || !state.started)
                                         return;
                                     if (!remoteAction && !(timedOut && multiplayerRole() === "host") && !multiplayerOwnsColor(state.turn))
@@ -6702,6 +6803,8 @@ function buildSpecialShop() {
                                     state.turnTimerId = setInterval(() => {
                                         if (state.gameOver)
                                             return stopTurnTimer();
+                                        if (state.warfareResolving)
+                                            return;
                                         state.clock[state.turn] = Math.max(0, state.clock[state.turn] - 1);
                                         renderTurnTimer();
                                         if (state.clock[state.turn] <= 0) {
@@ -8184,7 +8287,7 @@ function buildSpecialShop() {
                                     renderAnnotations();
                                     document
                                         .getElementById("endTurnBtn")
-                                        .disabled = state.gameOver || !state.started || !multiplayerOwnsColor(state.turn);
+                                        .disabled = state.gameOver || state.warfareResolving || !state.started || !multiplayerOwnsColor(state.turn);
                                     if (multiplayerRole() === "host")
                                         window
                                             .multiplayer

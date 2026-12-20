@@ -756,5 +756,7 @@
   "common.off": "Off",
   "warfare.cannonRepairPrice": "Orbital cannon repair price",
   "warfare.targetSelected": "Missile target {number}",
-  "warfare.targetHint": "Selectable missile target."
+  "warfare.targetHint": "Selectable missile target.",
+  "warfare.launching": "Launched {count} SSM(s). The board resumes after impact.",
+  "warfare.kingDestroyed": "The king was destroyed by an SSM."
 }

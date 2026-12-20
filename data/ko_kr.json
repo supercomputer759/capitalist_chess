@@ -756,5 +756,7 @@
   "common.off": "꺼짐",
   "warfare.cannonRepairPrice": "오비탈 캐논 수리비",
   "warfare.targetSelected": "미사일 목표 {number}번",
-  "warfare.targetHint": "미사일 목표로 선택할 수 있어."
+  "warfare.targetHint": "미사일 목표로 선택할 수 있어.",
+  "warfare.launching": "지대지 미사일 {count}발을 발사했습니다. 연출이 끝나면 전투가 이어집니다.",
+  "warfare.kingDestroyed": "지대지 미사일 공격으로 킹이 파괴됐습니다."
 }

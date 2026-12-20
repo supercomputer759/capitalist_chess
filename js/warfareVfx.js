@@ -229,10 +229,26 @@
     function drawExplosion(explosion, now) {
         const age = Math.max(0, now - explosion.started) / 1000;
         const fade = clamp(1 - age / 1.65, 0, 1);
-        const radius = 120 * (0.25 + age);
+        const radius = 270 * explosion.size * (0.45 + age);
         if (!Number.isFinite(explosion.x + explosion.y + radius) || radius <= 0) return;
         ctx.save();
+        if (age < 0.16) {
+            ctx.globalAlpha = (1 - age / 0.16) * 0.58;
+            ctx.fillStyle = "#fff3c4";
+            ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        }
         ctx.globalAlpha = fade;
+        const fireRadius = Math.max(1, radius * (age < 0.22 ? 1.25 : 0.78));
+        const fireball = ctx.createRadialGradient(explosion.x, explosion.y, 0, explosion.x, explosion.y, fireRadius);
+        fireball.addColorStop(0, "#fffef0");
+        fireball.addColorStop(0.16, "#ffe081");
+        fireball.addColorStop(0.42, "rgba(255,105,33,.92)");
+        fireball.addColorStop(0.72, "rgba(203,42,22,.6)");
+        fireball.addColorStop(1, "rgba(54,31,24,0)");
+        ctx.fillStyle = fireball;
+        ctx.beginPath();
+        ctx.arc(explosion.x, explosion.y, fireRadius, 0, Math.PI * 2);
+        ctx.fill();
         const glow = ctx.createRadialGradient(explosion.x, explosion.y, 3, explosion.x, explosion.y, radius);
         glow.addColorStop(0, "#fff8cf");
         glow.addColorStop(0.2, "rgba(255,180,62,.78)");
@@ -243,10 +259,10 @@
         ctx.arc(explosion.x, explosion.y, radius, 0, Math.PI * 2);
         ctx.fill();
         for (let ring = 0; ring < 3; ring++) {
-            const ringRadius = age * 155 * (1 + ring * 0.18);
+            const ringRadius = age * 210 * (1 + ring * 0.18);
             ctx.globalAlpha = fade * (1 - ring * 0.2);
             ctx.strokeStyle = ring === 0 ? "#fff2bd" : ring === 1 ? "#ffad4a" : "#ff5b32";
-            ctx.lineWidth = Math.max(1, 5 - ring);
+            ctx.lineWidth = Math.max(3, (16 - ring * 2) * explosion.size);
             ctx.beginPath();
             ctx.ellipse(explosion.x, explosion.y, ringRadius, ringRadius * 0.42, -0.08, 0, Math.PI * 2);
             ctx.stroke();
@@ -255,7 +271,7 @@
             ctx.globalAlpha = 1 - age / 0.2;
             ctx.fillStyle = "#fff9dd";
             ctx.beginPath();
-            ctx.arc(explosion.x, explosion.y, 45 * (1 + age), 0, Math.PI * 2);
+            ctx.arc(explosion.x, explosion.y, 86 * explosion.size * (1 + age), 0, Math.PI * 2);
             ctx.fill();
         }
         ctx.restore();
@@ -334,7 +350,7 @@
             missile.lastTrail = now;
             drawDefense(missile, now, elapsed);
             drawParticles(missile);
-            drawMissile(missile.geometry, t, now, missile.event.type === "orbitalBreaker" ? 0.78 : 1);
+            drawMissile(missile.geometry, t, now, missile.event.type === "orbitalBreaker" ? 0.28 : 0.32);
             return;
         }
         drawDefense(missile, now, elapsed);
@@ -408,7 +424,7 @@
             const interceptPoint = interceptedBy?.interceptPoint || null;
             const geometryTarget = interceptPoint || target;
             const maxSteps = Math.max(Math.abs(geometryTarget.r - source.r), Math.abs(geometryTarget.c - source.c), 1);
-            const ratio = interceptedBy ? clamp(Math.max(Math.abs(geometryTarget.r - source.r), Math.abs(geometryTarget.c - source.c)) / Math.max(Math.abs(target.r - source.r), Math.abs(target.c - source.c), 1), 0.08, 0.96) : 1;
+            const ratio = interceptedBy ? clamp(Number(sourceMissile.flightRatio) || Math.max(Math.abs(geometryTarget.r - source.r), Math.abs(geometryTarget.c - source.c)) / Math.max(Math.abs(target.r - source.r), Math.abs(target.c - source.c), 1), 0.08, 0.96) : 1;
             active.push({
                 id: `${event.id}:${index}`,
                 event,
@@ -437,5 +453,5 @@
     }
 
     window.addEventListener("resize", resizeCanvas, {passive: true});
-    window.WarfareVfx = {play};
+    window.WarfareVfx = {play, flightDuration: FLIGHT_MS};
 })();
