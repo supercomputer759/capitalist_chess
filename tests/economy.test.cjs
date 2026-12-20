@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const R = require('../js/economyRules.js');
+const W = require('../js/warfareRules.js');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 function player() {
     return R.player({
@@ -319,6 +320,7 @@ function gameVM() {
     };
     const window = {
         EconomyRules: R,
+        WarfareRules: W,
         EconomyUI: {
             t: key => key,
             saveAutomation() {},

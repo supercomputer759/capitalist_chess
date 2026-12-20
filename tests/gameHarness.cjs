@@ -72,7 +72,9 @@ function env() {
             }
         },
         setInterval: () => 1,
-        clearInterval() {}
+        clearInterval() {},
+        setTimeout: () => 1,
+        clearTimeout() {}
     };
     vm.createContext(sandbox);
     for (
@@ -82,7 +84,7 @@ function env() {
     sandbox.runAbility = window.runAbility;
     vm.runInContext(read('game.js').replace(/init\(\);\s*$/, ''), sandbox);
     vm.runInContext(
-        'render=()=>{};log=()=>({});playSound=()=>{};evaluateMoveWithStockfish=()=>{};s' +
+        'render=()=>{};log=()=>({});playSound=()=>{};showCheckAlert=()=>{};evaluateMoveWithStockfish=()=>{};s' +
                 'tartTurnTimer=()=>{};stopTurnTimer=()=>{};moveMarket=()=>{};restockSpecialPiec' +
                 'es=()=>{};',
         sandbox
