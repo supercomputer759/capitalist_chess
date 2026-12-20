@@ -232,11 +232,6 @@
         const radius = 270 * explosion.size * (0.45 + age);
         if (!Number.isFinite(explosion.x + explosion.y + radius) || radius <= 0) return;
         ctx.save();
-        if (age < 0.16) {
-            ctx.globalAlpha = (1 - age / 0.16) * 0.58;
-            ctx.fillStyle = "#fff3c4";
-            ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-        }
         ctx.globalAlpha = fade;
         const fireRadius = Math.max(1, radius * (age < 0.22 ? 1.25 : 0.78));
         const fireball = ctx.createRadialGradient(explosion.x, explosion.y, 0, explosion.x, explosion.y, fireRadius);
@@ -258,11 +253,23 @@
         ctx.beginPath();
         ctx.arc(explosion.x, explosion.y, radius, 0, Math.PI * 2);
         ctx.fill();
+        ctx.save();
+        ctx.globalAlpha = fade * 0.3;
+        const smokeRadius = 100 + age * 65;
+        const smoke = ctx.createRadialGradient(explosion.x, explosion.y - 18, 5, explosion.x, explosion.y - 45, smokeRadius);
+        smoke.addColorStop(0, "rgba(76,88,101,.42)");
+        smoke.addColorStop(0.55, "rgba(48,60,74,.2)");
+        smoke.addColorStop(1, "rgba(35,45,58,0)");
+        ctx.fillStyle = smoke;
+        ctx.beginPath();
+        ctx.ellipse(explosion.x, explosion.y - 48, 80 + age * 35, 48 + age * 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         for (let ring = 0; ring < 3; ring++) {
-            const ringRadius = age * 210 * (1 + ring * 0.18);
+            const ringRadius = age * 270 * (1 + ring * 0.17);
             ctx.globalAlpha = fade * (1 - ring * 0.2);
             ctx.strokeStyle = ring === 0 ? "#fff2bd" : ring === 1 ? "#ffad4a" : "#ff5b32";
-            ctx.lineWidth = Math.max(3, (16 - ring * 2) * explosion.size);
+            ctx.lineWidth = Math.max(2, (7 - ring * 1.5) * explosion.size);
             ctx.beginPath();
             ctx.ellipse(explosion.x, explosion.y, ringRadius, ringRadius * 0.42, -0.08, 0, Math.PI * 2);
             ctx.stroke();
@@ -274,11 +281,38 @@
             ctx.arc(explosion.x, explosion.y, 86 * explosion.size * (1 + age), 0, Math.PI * 2);
             ctx.fill();
         }
+        ctx.globalAlpha = fade;
+        for (const shard of explosion.shards) {
+            const distance = shard.speed * age;
+            const x = explosion.x + Math.cos(shard.angle) * distance;
+            const y = explosion.y + Math.sin(shard.angle) * distance + age * age * 130;
+            if (!Number.isFinite(x + y)) continue;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(shard.rotation + age * 8);
+            ctx.fillStyle = shard.color;
+            ctx.shadowColor = "#ff842f";
+            ctx.shadowBlur = 8;
+            ctx.fillRect(-shard.radius, -shard.radius / 2, shard.radius * 2, shard.radius);
+            ctx.restore();
+        }
         ctx.restore();
     }
 
     function makeExplosion(position, now, size = 1) {
-        return {x: position.x, y: position.y, started: now, size};
+        return {
+            x: position.x,
+            y: position.y,
+            started: now,
+            size,
+            shards: Array.from({length: 34}, () => ({
+                angle: random(0, Math.PI * 2),
+                speed: random(70, 360),
+                radius: random(2, 6),
+                rotation: random(0, Math.PI * 2),
+                color: Math.random() < 0.5 ? "#f8bd61" : "#ff7238"
+            }))
+        };
     }
 
     function drawDefense(missile, now, elapsed) {
@@ -357,10 +391,19 @@
         if (!missile.explosion && (missile.intercepted || missile.hit)) {
             const position = missile.geometry.at(ratio);
             missile.explosion = makeExplosion(position, now, missile.intercepted ? 0.7 : 1);
-            for (let index = 0; index < 32; index++) {
+            for (let index = 0; index < 150; index++) {
                 const angle = random(0, Math.PI * 2);
-                const speed = random(35, 220);
-                missile.particles.push({x: position.x, y: position.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: random(280, 850), size: random(2, 8), smoke: Math.random() < 0.45});
+                const speed = random(45, 330);
+                missile.particles.push({
+                    x: position.x,
+                    y: position.y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    age: 0,
+                    life: random(450, 1250),
+                    size: random(3, 13),
+                    smoke: Math.random() < 0.55
+                });
             }
         }
         drawParticles(missile);
@@ -385,6 +428,13 @@
         const dt = clamp(now - (lastFrame || now), 0, 40);
         lastFrame = now;
         ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        const shake = active.reduce((strength, missile) => {
+            if (!missile.explosion) return strength;
+            const age = now - missile.explosion.started;
+            return Math.max(strength, Math.max(0, 1 - age / 260) * 3.2 * missile.explosion.size);
+        }, 0);
+        ctx.save();
+        if (shake > 0) ctx.translate(random(-shake, shake), random(-shake, shake));
         for (const missile of active) {
             if (missile.finished) continue;
             const start = pointForSquare(missile.source);
@@ -402,6 +452,7 @@
             if (dt > 0) updateParticles(missile, dt);
             drawFlight(missile, now);
         }
+        ctx.restore();
         for (let index = active.length - 1; index >= 0; index--)
             if (active[index].finished) active.splice(index, 1);
         if (active.length) frameId = requestAnimationFrame(frame);
