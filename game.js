@@ -2239,13 +2239,15 @@ function pieceName(p, viewerColor = state.turn) {
     const def = pieceDef(p);
     if (!def)
         return langText("piece.unknown", "기물");
-    if (
-        p
-            ?.specialId
-    )
-        return isFakeKingDef(def) && p.color !== viewerColor
-            ? langText("piece.standard.k", "킹")
-            : specialPieceName(def);
+    if (p?.specialId) {
+        if (isFakeKingDef(def) && p.color !== viewerColor) {
+            const disguisedKing = specialKingDisguise(p.color);
+            return disguisedKing
+                ? specialPieceName(specialDef(disguisedKing.specialId))
+                : langText("piece.standard.k", "King");
+        }
+        return specialPieceName(def);
+    }
     return stockPieceName(p.type);
 }
 function piecePrice(p) {
@@ -2284,6 +2286,15 @@ function isKingLike(p) {
                 ?.specialId && !isFakeKingDef(def) && isCountsAsKingDef(def)
         );
 }
+function specialKingDisguise(color, board = state.board) {
+    for (let r = 0; r < 8; r++)
+        for (let c = 0; c < 8; c++) {
+            const piece = board[r]?.[c];
+            if (piece?.color === color && piece.specialId && isKingLike(piece))
+                return piece;
+        }
+    return null;
+}
 function legacyPieceVisual(p) {
     return pieceVisual(p);
 }
@@ -2302,8 +2313,14 @@ function pieceVisual(p) {
         : langText("color.black", "\ud751");
     const viewer = pieceViewerColor();
     const conceal = isFakeKingDef(def) && p.color !== viewer;
-    if (conceal)
+    if (conceal) {
+        const disguisedKing = specialKingDisguise(p.color);
+        if (disguisedKing) {
+            const kingDef = specialDef(disguisedKing.specialId);
+            return specialChessVisual(kingDef, p.color, specialPieceName(kingDef) + " | " + owner);
+        }
         return pieceImgTag(p.color + "k", "piece", p.color + "k");
+    }
     return specialChessVisual(
         def,
         p.color,
@@ -3360,30 +3377,23 @@ function buildSpecialShop() {
     }
     function showBoardPieceInfo(r, c) {
         const p = state.board[r][c];
-        if (!p)
-            return;
-        const base = p.specialId
-            ? specialDef(p.specialId)
-            : normalPieceInfo(p);
-        const def = p.specialId
-            ? {
-                ...base,
-                movement: movementSpec(p, base),
-                score: pieceScore(p)
-            }
-            : base;
+        if (!p) return;
         const viewerOwns = p.color === pieceViewerColor();
-        const hiddenFakeId = p.specialId && isFakeKingDef(def) && !viewerOwns;
+        const hiddenFakeId = Boolean(p.specialId && isFakeKingDef(specialDef(p.specialId)) && !viewerOwns);
+        const disguisedKing = hiddenFakeId ? specialKingDisguise(p.color) : null;
+        const displayPiece = disguisedKing || p;
+        const base = displayPiece.specialId
+            ? specialDef(displayPiece.specialId)
+            : normalPieceInfo(displayPiece);
+        const def = displayPiece.specialId
+            ? {...base, movement: movementSpec(displayPiece, base), score: pieceScore(displayPiece)}
+            : base;
         showPieceInfo(
             def,
-            p.specialId
-                ? state.specialStock[p.specialId] || 0
-                : null,
+            hiddenFakeId ? null : (p.specialId ? state.specialStock[p.specialId] || 0 : null),
             viewerOwns,
             p.id,
-            hiddenFakeId
-                ? null
-                : (p.specialId || p.type),
+            hiddenFakeId ? null : (p.specialId || p.type),
             p.color
         );
     }
