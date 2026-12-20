@@ -7969,7 +7969,8 @@ function buildSpecialShop() {
                                             const r = Number(el.dataset.r),
                                                 c = Number(el.dataset.c),
                                                 p = state.board[r][c],
-                                                key = sqName(r, c);
+                                                key = sqName(r, c),
+                                                facility = window.WarfareRules.facilityAt(state, r, c);
                                             el
                                                 .classList
                                                 .remove(
@@ -8039,7 +8040,6 @@ function buildSpecialShop() {
                                                 p && p.color === state.turn && multiplayerOwnsColor(p.color) && !current().moveUsed && !state.mode && (!p.purchaseLocked || p.active)
                                             );
                                             let html = "";
-                                            const facility = window.WarfareRules.facilityAt(state, r, c);
                                             if (facility) {
                                                 const glyph = facility.kind === "launcher" ? "\u265C" : "\u25CE";
                                                 html += `<span class="board-facility ${facility.color === "w" ? "white" : "black"}" title="${warfareFacilityName(facility.kind)} · ${facility.hp}/${state.warfareSettings.facilityHp}">${glyph}<small>${facility.hp}</small></span>`;
