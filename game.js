@@ -7911,7 +7911,7 @@ function buildSpecialShop() {
                                             el.title = kingDanger
                                                 ? langText("board.kingDanger", "이동하면 아군 킹이 공격받거나 제거될 수 있습니다.")
                                                 : "";
-                                            if (["buy", "special-buy", "warehouse-deploy"].includes(state.mode) && homeZone(state.turn, r) && !p)
+                                            if (["buy", "special-buy", "facility-buy", "warehouse-deploy"].includes(state.mode) && homeZone(state.turn, r) && !p && !window.WarfareRules.facilityAt(state, r, c))
                                                 el
                                                     .classList
                                                     .add("buy-target");
