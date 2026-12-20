@@ -64,10 +64,10 @@
 |---|---:|---:|---|---:|---:|
 | wall | $250 | $8 | golden_pawn | $950 | $25 |
 | suicide_pawn | $1,050 | $30 | rental_house | $1,200 | $45 |
-| stock_broker | $1,450 | $55 | ghost | $1,500 | $50 |
+| stock_broker | $1,450 | $55 | ghost | $1,800 | $75 |
 | venture_knight | $1,550 | $55 | taxi | $1,650 | $60 |
 | swapper | $1,750 | $65 | short_seller | $1,800 | $65 |
-| banker | $1,850 | $55 | bankrupt_queen | $2,100 | $200 |
+| banker | $1,850 | $55 | bankrupt_queen | $1,200 | $180 |
 | magnet | $2,150 | $80 | pirate | $2,200 | $80 |
 | credit_card_knight | $2,350 | $70 | warp_bishop | $2,400 | $85 |
 | cavalry | $2,500 | $85 | vampire | $2,650 | $90 |

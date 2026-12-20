@@ -300,9 +300,9 @@
       "emoji": "👻",
       "pieceScore": 4.0,
       "rarity": "rare",
-      "price": 1500,
-      "buyAP": 1,
-      "tax": 50,
+      "price": 1800,
+      "buyAP": 2,
+      "tax": 75,
       "stock": {
         "max": 2,
         "restockChance": 0.22,
@@ -310,7 +310,8 @@
       },
       "movement": {
         "type": "queen",
-        "phasing": true
+        "phasing": true,
+        "maxDistance": 4
       },
       "abilities": [
         {
@@ -320,7 +321,7 @@
           }
         }
       ],
-      "description": "다른 기물을 통과해 이동할 수 있지만 포획은 50% 확률로만 성공한다."
+      "description": "최대 4칸까지 다른 기물을 통과해 이동합니다. 포획은 50% 확률로 성공합니다."
     },
     "magnet": {
       "id": "magnet",
@@ -747,9 +748,9 @@
       "emoji": "☢️",
       "pieceScore": 7.0,
       "rarity": "rare",
-      "price": 2100,
-      "buyAP": 2,
-      "tax": 200,
+      "price": 1200,
+      "buyAP": 1,
+      "tax": 180,
       "stock": {
         "max": 1,
         "restockChance": 0.16,
@@ -767,7 +768,7 @@
           }
         }
       ],
-      "description": "퀸처럼 움직이지만 유지세가 매우 높다. 세금을 못 내면 상대편으로 넘어간다."
+      "description": "일반 퀸보다 저렴하게 살 수 있지만 유지세가 높습니다. 세금을 내지 못하면 상대 진영으로 넘어갑니다."
     },
     "credit_card_knight": {
       "id": "credit_card_knight",
