@@ -2232,7 +2232,7 @@ function localizedNews(event) {
             piece: specialPieceName(specialDef(event.pieceId)),
             count: event.count
         })
-        : langText(`news.${event.id}`, event.text || "");
+        : langText(`news.${event.newsKey || event.id}`, event.text || "", event.params || {});
     return {company, text};
 }
 function pieceName(p, viewerColor = state.turn) {
@@ -3748,10 +3748,11 @@ function buildSpecialShop() {
                 b: blackKing
             }
         };
+        addNews({newsKey: "news.orbitalStrike", companyId: "market", params: {side: sideName(shooter), square: targetKey}, text: sideName(shooter) + " - Orbital cannon - " + targetKey});
         log(langText("log.orbitalFired", "{v1}이 ORBITAL NUCLEAR BEAM을 발사했습니다.", {
             v0: state.turnNo,
             v1: sideName(shooter)
-        }), "bad");
+        }), "gold");
         log(langText("log.orbitalDestroyed", "아군 {v1}개 / 적군 {v2}개 기물이 파괴되었습니다.", {
             v0: state.turnNo,
             v1: destroyedPieces
@@ -3944,6 +3945,7 @@ function buildSpecialShop() {
         log(langText("log.piecePlaced", "{square}에 {piece} 배치 -{price} / 1 AP", {
             square: sqName(r, c), piece: warfareFacilityName(kind), price: fmt(price)
         }), "gold");
+        addNews({newsKey: "news.facilityPlaced", companyId: "market", params: {side: sideName(color), square: sqName(r, c), facility: warfareFacilityName(kind)}, text: sideName(color) + " - " + warfareFacilityName(kind) + " - " + sqName(r, c)});
         playSound("buy");
         render();
         renderTileInfo(sqName(r, c));
@@ -4038,7 +4040,7 @@ function buildSpecialShop() {
                     state.players[pending.color].money += reward;
                     log(langText("warfare.facilityReward", "Facility destruction reward +{amount}.", {amount: fmt(reward)}), "good");
                 }
-                log(langText("warfare.facilityDestroyed", "The {facility} at {square} was destroyed.", {square: sqName(outcome.target.r, outcome.target.c), facility: warfareFacilityName(facility.kind)}), "bad");
+                log(langText("warfare.facilityDestroyed", "The {facility} at {square} was destroyed.", {square: sqName(outcome.target.r, outcome.target.c), facility: warfareFacilityName(facility.kind)}), "gold");
                 continue;
             }
             if (outcome.kind === "kingMiss") {
@@ -4136,6 +4138,7 @@ function buildSpecialShop() {
         const resolveDelay = Math.max(...missiles.map((missile, index) => flightDuration * missile.flightRatio + index * 190));
         state.warfarePending = {id: eventId, color, outcomes, resolveAt: Date.now() + resolveDelay};
         state.warfareResolving = true;
+        addNews({newsKey: "news.warfareSsmLaunch", companyId: "market", params: {side: sideName(color), count: missiles.length}, text: sideName(color) + " - " + missiles.length + " SSM"});
         log(langText("warfare.launching", "지대지 미사일 {count}발을 발사했습니다. 연출이 끝나면 전투가 이어집니다.", {count: missiles.length}), "gold");
         state.engineRevision++;
         render();
@@ -4167,8 +4170,9 @@ function buildSpecialShop() {
         else
             log(langText("warfare.missileIntercepted", "궤도파괴미사일이 패트리엇에 요격됐어."), "gold");
         if (!defense.intercepted)
-            log(langText("warfare.cannonDisabled", "궤도파괴미사일이 {side} 오비탈 캐논을 무력화했어.", {side: sideName(enemy)}), "bad");
+            log(langText("warfare.cannonDisabled", "궤도파괴미사일이 {side} 오비탈 캐논을 무력화했어.", {side: sideName(enemy)}), "gold");
         state.lastWarfareEvent = {id: `${Date.now()}-${++state.warfareEventSerial}`, type: "orbitalBreaker", missiles: [missile], roundsPerMinute: state.warfareSettings.turretRoundsPerMinute, animations: state.warfareSettings.animationsEnabled};
+        addNews({newsKey: "news.warfareOrbitalBreakerLaunch", companyId: "market", params: {side: sideName(color)}, text: sideName(color) + " - Orbital Breaker"});
         state.engineRevision++;
         render();
         return true;
@@ -8381,6 +8385,20 @@ function buildSpecialShop() {
                                         .textContent = langText("market.turn", "시장 턴 {turn}", {turn: state.turnNo});
                                 }
 
+                                function showGameAlert(text) {
+                                    const stack = document.getElementById("gameAlertStack");
+                                    if (!stack || !text) return;
+                                    while (stack.children.length >= 4)
+                                        stack.firstElementChild?.remove();
+                                    const alert = document.createElement("div");
+                                    alert.className = "game-alert";
+                                    alert.setAttribute("role", "alert");
+                                    alert.textContent = String(text);
+                                    stack.appendChild(alert);
+                                    setTimeout(() => {
+                                        if (alert.isConnected) alert.remove();
+                                    }, 5200);
+                                }
                                 function log(text, type = "") {
                                     if (String(text).includes("Analysis cancelled"))
                                         return null;
@@ -8397,6 +8415,7 @@ function buildSpecialShop() {
                                     d.className = `log-entry ${type}`;
                                     d.textContent = message;
                                     el.prepend(d);
+                                    if (type === "bad") showGameAlert(text);
                                     return d;
                                 }
 

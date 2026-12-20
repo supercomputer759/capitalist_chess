@@ -760,5 +760,9 @@
   "warfare.launching": "Launched {count} SSM(s). The board resumes after impact.",
   "warfare.kingDestroyed": "The king was destroyed by an SSM.",
   "warfare.facilitySelectionHint": "Select a facility to show its controls here.",
-  "warfare.selectedFacility": "Selected facility"
+  "warfare.selectedFacility": "Selected facility",
+  "news.facilityPlaced": "{side} placed a {facility} at {square}.",
+  "news.warfareSsmLaunch": "{side} launched {count} surface-to-surface missile(s).",
+  "news.warfareOrbitalBreakerLaunch": "{side} launched an Orbital Breaker missile.",
+  "news.orbitalStrike": "{side} fired the orbital cannon at {square}."
 }
