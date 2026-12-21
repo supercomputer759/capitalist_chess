@@ -2,8 +2,8 @@
     "use strict";
 
     const DEFAULT_SETTINGS = Object.freeze({
-        launcherPrice: 3200,
-        turretPrice: 5000,
+        launcherPrice: 5000,
+        turretPrice: 7000,
         facilityTax: 100,
         repairAp: 1,
         repairCostRate: 0.25,
@@ -13,7 +13,7 @@
         facilityHp: 2,
         launcherCapacity: 4,
         missilesPerLoad: 2,
-        missilePrices: Object.freeze({ssm: 600, patriot: 1200, orbitalBreaker: 9000}),
+        missilePrices: Object.freeze({ssm: 1500, patriot: 2400, orbitalBreaker: 12000}),
         patriotRange: 4,
         patriotChance: 0.7,
         turretRange: 2,
