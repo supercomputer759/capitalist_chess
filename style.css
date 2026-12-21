@@ -2452,6 +2452,84 @@ footer {
     overflow-wrap: anywhere;
     line-height: 1.35;
 }
+.position-evaluation-lines li[tabindex="0"] {
+    cursor: help;
+}
+.position-evaluation-lines li[tabindex="0"]:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 1px;
+}
+.lobby-rules .lobby-eval-preview-setting {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.lobby-eval-preview-setting select {
+    max-width: 125px;
+    padding: 4px 6px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 11px;
+}
+.evaluation-preview-popover {
+    position: fixed;
+    z-index: 15000;
+    width: 164px;
+    box-sizing: border-box;
+    padding: 7px;
+    border: 1px solid #c6a752;
+    border-radius: 9px;
+    color: #322c22;
+    background: #fffdf5;
+    box-shadow: 0 7px 24px #0004;
+}
+.evaluation-preview-popover[hidden] {
+    display: none;
+}
+.evaluation-preview-popover strong {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 11px;
+    text-align: center;
+}
+.evaluation-mini-board {
+    display: grid;
+    grid-template-columns: repeat(8,1fr);
+    width: 148px;
+    height: 148px;
+    overflow: hidden;
+    border: 1px solid #443c2f;
+    border-radius: 3px;
+}
+.evaluation-mini-square {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 0;
+    font: 19px/1 "Segoe UI Symbol","Noto Sans Symbols 2",serif;
+}
+.evaluation-mini-square.light {
+    background: #eee9db;
+}
+.evaluation-mini-square.dark {
+    background: #73806c;
+}
+.evaluation-mini-square.white-piece {
+    color: #fffdf4;
+    text-shadow: 0 1px 2px #201c16, 0 0 2px #201c16;
+}
+.evaluation-mini-square.black-piece {
+    color: #28251f;
+    text-shadow: 0 1px 1px #fff8;
+}
+.evaluation-mini-square.from {
+    box-shadow: inset 0 0 0 2px #f0bd45;
+}
+.evaluation-mini-square.to {
+    box-shadow: inset 0 0 0 2px #50b96a;
+}
 .workspace .board-info .button-row {
     margin-top: 10px;
     flex-direction: column;

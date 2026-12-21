@@ -648,7 +648,7 @@ function applyGameState(snapshot) {
                 !input
                     ?.matches(
                         ".lobby-settings input,.lobby-economy-settings input,.lobby-rules input:not([re" +
-                        "adonly]):not(#lobbyKingCapture)"
+                        "adonly]):not(#lobbyKingCapture),.lobby-rules select"
                     )
             )
                 continue;
@@ -862,7 +862,7 @@ function publishEconomyLobby() {
     document
         .querySelectorAll(
             ".lobby-settings input,.lobby-economy-settings input,.lobby-rules input:not([re" +
-            "adonly]):not([disabled])"
+            "adonly]):not([disabled]),.lobby-rules select"
         )
         .forEach(input => {
             state.lobbySettings[input.id] = input.type === "checkbox"
@@ -1385,7 +1385,7 @@ function setupLobby() {
         document
             .querySelectorAll(
                 ".lobby-settings input:not([readonly]),.lobby-rules input:not(#lobbyKingCapture" +
-                "):not([readonly]),.lobby-economy-settings input,#economyPresetPanel button,#ec" +
+                "):not([readonly]),.lobby-rules select,.lobby-economy-settings input,#economyPresetPanel button,#ec" +
                 "onomyPresetPanel select,#economyPresetPanel input"
             )
             .forEach(input => input.disabled = isMulti && Boolean(role) && role !== "host");
@@ -1819,7 +1819,7 @@ async function init() {
         });
     document
         .querySelectorAll(
-            ".lobby-settings input,.lobby-rules input,.lobby-economy-settings input"
+            ".lobby-settings input,.lobby-rules input,.lobby-rules select,.lobby-economy-settings input"
         )
         .forEach(input => input.addEventListener("change", publishEconomyLobby));
     if (window.multiplayer) {
@@ -7802,6 +7802,7 @@ function buildSpecialShop() {
                                             rootSide: rootSidePlayed,
                                             turnNo: state.turnNo,
                                             depth: Number(playedResult.depth) || 0,
+                                            board: cloneBoard(context.afterBoard),
                                             lines: playedLines.map(line => ({
                                                 score: line.score || playedResult.score,
                                                 pv: (
@@ -7964,6 +7965,94 @@ function buildSpecialShop() {
                                         .filter(Boolean)
                                         .join(" ");
                                 }
+                                function evaluationPreviewAllowed() {
+                                    const mode = state.lobbySettings?.lobbyEvalPreview || "spectators";
+                                    return mode === "everyone" || (mode === "spectators" && multiplayerRole() === "spectator");
+                                }
+                                function evaluationPreviewPosition(evaluation, line) {
+                                    const uci = String(line?.pv?.[0] || "").toLowerCase();
+                                    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;
+                                    const board = cloneBoard(Array.isArray(evaluation.board) ? evaluation.board : state.board);
+                                    const from = fromName(uci.slice(0, 2));
+                                    const to = fromName(uci.slice(2, 4));
+                                    const moving = board[from.r]?.[from.c];
+                                    if (!moving) return null;
+                                    const promoted = {...moving};
+                                    if (promoted.type === "p" && from.c !== to.c && !board[to.r][to.c]) {
+                                        const capturedR = to.r + (promoted.color === "w" ? 1 : -1);
+                                        if (inBounds(capturedR, to.c)) board[capturedR][to.c] = null;
+                                    }
+                                    if (promoted.type === "k" && Math.abs(to.c - from.c) === 2) {
+                                        const rookFromC = to.c > from.c ? 7 : 0;
+                                        const rookToC = to.c > from.c ? to.c - 1 : to.c + 1;
+                                        board[to.r][rookToC] = board[to.r][rookFromC];
+                                        board[to.r][rookFromC] = null;
+                                    }
+                                    if (uci[4]) {
+                                        promoted.type = uci[4];
+                                        promoted.specialId = null;
+                                    }
+                                    board[from.r][from.c] = null;
+                                    board[to.r][to.c] = promoted;
+                                    return {board, from, to, uci};
+                                }
+                                let evaluationPreviewHideTimer = null;
+                                function scheduleEvaluationPreviewHide() {
+                                    clearTimeout(evaluationPreviewHideTimer);
+                                    evaluationPreviewHideTimer = setTimeout(hideEvaluationPreview, 120);
+                                }
+                                function hideEvaluationPreview() {
+                                    clearTimeout(evaluationPreviewHideTimer);
+                                    const preview = document.getElementById("positionEvalPreview");
+                                    if (!preview) return;
+                                    preview.hidden = true;
+                                    preview.setAttribute("aria-hidden", "true");
+                                }
+                                function showEvaluationPreview(item, line, evaluation) {
+                                    const preview = document.getElementById("positionEvalPreview");
+                                    const previewMove = document.getElementById("positionEvalPreviewMove");
+                                    const previewBoard = document.getElementById("positionEvalPreviewBoard");
+                                    const position = evaluationPreviewPosition(evaluation, line);
+                                    if (!preview || !previewMove || !previewBoard || !evaluationPreviewAllowed() || !position) {
+                                        hideEvaluationPreview();
+                                        return;
+                                    }
+                                    clearTimeout(evaluationPreviewHideTimer);
+                                    if (!preview.dataset.hoverBound) {
+                                        preview.addEventListener("mouseenter", () => clearTimeout(evaluationPreviewHideTimer));
+                                        preview.addEventListener("mouseleave", scheduleEvaluationPreviewHide);
+                                        preview.dataset.hoverBound = "true";
+                                    }
+                                    const glyphs = {
+                                        w: {k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙"},
+                                        b: {k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"}
+                                    };
+                                    previewMove.textContent = langText("evaluation.previewNextMove", "다음 수 {move}", {
+                                        move: formatEvaluationVariation([position.uci], evaluation.rootSide, evaluation.turnNo || state.turnNo)
+                                    });
+                                    previewBoard.replaceChildren();
+                                    position.board.forEach((row, r) => row.forEach((piece, c) => {
+                                        const square = document.createElement("span");
+                                        square.className = `evaluation-mini-square ${(r + c) % 2 ? "dark" : "light"}`;
+                                        if (r === position.from.r && c === position.from.c) square.classList.add("from");
+                                        if (r === position.to.r && c === position.to.c) square.classList.add("to");
+                                        if (piece) {
+                                            square.textContent = glyphs[piece.color]?.[piece.type] || "";
+                                            square.classList.add(piece.color === "w" ? "white-piece" : "black-piece");
+                                        }
+                                        previewBoard.appendChild(square);
+                                    }));
+                                    const rect = item.getBoundingClientRect();
+                                    const width = 164;
+                                    const height = 192;
+                                    let left = rect.left - width - 8;
+                                    if (left < 8) left = Math.min(window.innerWidth - width - 8, rect.right + 8);
+                                    preview.style.left = `${Math.max(8, left)}px`;
+                                    preview.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, rect.top))}px`;
+                                    preview.style.pointerEvents = "auto";
+                                    preview.hidden = false;
+                                    preview.setAttribute("aria-hidden", "false");
+                                }
                                 function renderPositionEvaluation() {
                                     const panel = document.getElementById("positionEvaluation"),
                                         summary = document.getElementById("positionEvalSummary"),
@@ -7971,6 +8060,7 @@ function buildSpecialShop() {
                                         list = document.getElementById("positionEvalLines");
                                     if (!panel || !summary || !depth || !list)
                                         return;
+                                    hideEvaluationPreview();
                                     panel.hidden = !state.started;
                                     list.replaceChildren();
                                     const evaluation = state.positionEval;
@@ -8002,6 +8092,12 @@ function buildSpecialShop() {
                                                 evaluation.rootSide,
                                                 evaluation.turnNo || state.turnNo
                                             );
+                                            item.tabIndex = 0;
+                                            item.setAttribute("aria-label", `${score.textContent} ${variation.textContent}`);
+                                            item.addEventListener("mouseenter", () => showEvaluationPreview(item, line, evaluation));
+                                            item.addEventListener("mouseleave", scheduleEvaluationPreviewHide);
+                                            item.addEventListener("focus", () => showEvaluationPreview(item, line, evaluation));
+                                            item.addEventListener("blur", hideEvaluationPreview);
                                             item.append(rank, score, variation);
                                             list.appendChild(item);
                                         });

@@ -159,6 +159,14 @@
                                 <span data-i18n="lobby.specialPieces">특수기물 시장 사용</span></label>
                             <label><input id="lobbyStockfish" type="checkbox" checked="checked">
                                 <span data-i18n="lobby.stockfish">Stockfish 수 평가</span></label>
+                            <label class="lobby-eval-preview-setting">
+                                <span data-i18n="evaluation.previewVisibility">수 미리보기</span>
+                                <select id="lobbyEvalPreview">
+                                    <option value="spectators" data-i18n="evaluation.previewSpectators">관전자만</option>
+                                    <option value="everyone" data-i18n="evaluation.previewEveryone">모두</option>
+                                    <option value="off" data-i18n="evaluation.previewOff">끔</option>
+                                </select>
+                            </label>
                             <label><input id="lobbyOrbitalEnabled" type="checkbox" checked="checked">
                                 <span data-i18n="lobby.orbitalEnabled">
                                     궤도 빔</span></label>
@@ -277,7 +285,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.469</span></h1>
+                        <span>v0.470</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -652,6 +660,11 @@
             id="moveGradeOverlay"
             aria-live="polite"
             aria-hidden="true"></div>
+
+        <div class="evaluation-preview-popover" id="positionEvalPreview" hidden="hidden" aria-hidden="true">
+            <strong id="positionEvalPreviewMove"></strong>
+            <div class="evaluation-mini-board" id="positionEvalPreviewBoard"></div>
+        </div>
 
         <div class="check-alert-overlay" id="checkAlertOverlay" aria-live="assertive" aria-hidden="true"></div>
         <div class="game-alert-stack" id="gameAlertStack"></div>
