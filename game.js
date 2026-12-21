@@ -3957,6 +3957,10 @@ function buildSpecialShop() {
             orbitalBreaker: "궤도파괴미사일"
         }[type] || type);
     }
+    function warfareFacilityImagePath(kind, color) {
+        const type = kind === "launcher" ? "launcher" : "turret";
+        return `assets/facilities/${type}-${color === "w" ? "w" : "b"}.svg`;
+    }
     function startFacilityPurchase(kind) {
         if (!canControlCurrentTurn())
             return rejectRemoteTurn();
@@ -4156,8 +4160,17 @@ function buildSpecialShop() {
         current().missileFiredThisTurn = true;
         const missiles = [];
         const outcomes = [];
+        const defenseSession = {engagedTurretIds: new Set()};
         for (const target of squares) {
-            const defense = window.WarfareRules.resolveDefenses(state, color, target, "ssm", Math.random, {r: launcher.r, c: launcher.c});
+            const defense = window.WarfareRules.resolveDefenses(
+                state,
+                color,
+                target,
+                "ssm",
+                Math.random,
+                {r: launcher.r, c: launcher.c},
+                defenseSession
+            );
             const interceptedBy = defense.defenses.find(item => item.intercepted);
             const interceptPoint = interceptedBy?.interceptPoint;
             const distance = Math.max(Math.abs(target.r - launcher.r), Math.abs(target.c - launcher.c), 1);
@@ -8229,8 +8242,8 @@ function buildSpecialShop() {
                                             );
                                             let html = "";
                                             if (facility) {
-                                                const glyph = facility.kind === "launcher" ? "\u265C" : "\u25CE";
-                                                html += `<span class="board-facility ${facility.color === "w" ? "white" : "black"}" title="${warfareFacilityName(facility.kind)} · ${facility.hp}/${state.warfareSettings.facilityHp}">${glyph}<small>${facility.hp}</small></span>`;
+                                                const icon = warfareFacilityImagePath(facility.kind, facility.color);
+                                                html += `<span class="board-facility ${facility.color === "w" ? "white" : "black"}" title="${warfareFacilityName(facility.kind)} - ${facility.hp}/${state.warfareSettings.facilityHp}"><img src="${icon}" alt="" draggable="false"><small>${facility.hp}</small></span>`;
                                             }
                                             if (p) {
                                                 const visual = p.specialId

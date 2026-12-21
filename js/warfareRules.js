@@ -203,7 +203,7 @@
         return path.some(square => inRange(facility, square, radius));
     }
 
-    function resolveDefenses(state, shooter, target, missileType, random = Math.random, source = null) {
+    function resolveDefenses(state, shooter, target, missileType, random = Math.random, source = null, engagement = null) {
         const settings = state.warfareSettings || DEFAULT_SETTINGS;
         if (!state.facilities || !["ssm", "orbitalBreaker"].includes(missileType))
             return {intercepted: false, defenses: []};
@@ -221,7 +221,13 @@
                 return {intercepted: true, defenses};
         }
         if (missileType === "ssm") {
-            for (const turret of owned(state, defender, "turret").filter(item => item.autoDefense !== false && coversPath(item, path, settings.turretRange))) {
+            const engagedTurrets = engagement?.engagedTurretIds;
+            const turret = owned(state, defender, "turret").find(item =>
+                item.autoDefense !== false &&
+                !engagedTurrets?.has(item.id) &&
+                coversPath(item, path, settings.turretRange)
+            );
+            if (turret) {
                 const shotCount = Math.max(1, Math.round(settings.turretRoundsPerMinute * settings.turretBurstSeconds / 60));
                 const affordable = Math.min(shotCount, Math.floor((Number(state.players?.[defender]?.money) || 0) / Math.max(1, settings.turretCostPerRound)));
                 const perShotChance = settings.turretChance <= 0
@@ -237,12 +243,15 @@
                     }
                 }
                 const shots = hitIndex || affordable;
-                const cost = shots * settings.turretCostPerRound;
-                state.players[defender].money -= cost;
-                const interceptPoint = path.find(square => inRange(turret, square, settings.turretRange)) || target;
-                defenses.push({kind: "turret", facilityId: turret.id, source: {r: turret.r, c: turret.c}, interceptPoint, intercepted: Boolean(hitIndex), shots, shotCount, cost, hitIndex});
-                if (hitIndex)
-                    return {intercepted: true, defenses};
+                if (shots > 0) {
+                    const cost = shots * settings.turretCostPerRound;
+                    state.players[defender].money -= cost;
+                    engagedTurrets?.add(turret.id);
+                    const interceptPoint = path.find(square => inRange(turret, square, settings.turretRange)) || target;
+                    defenses.push({kind: "turret", facilityId: turret.id, color: turret.color, source: {r: turret.r, c: turret.c}, interceptPoint, intercepted: Boolean(hitIndex), shots, shotCount, cost, hitIndex});
+                    if (hitIndex)
+                        return {intercepted: true, defenses};
+                }
             }
         }
         return {intercepted: false, defenses};

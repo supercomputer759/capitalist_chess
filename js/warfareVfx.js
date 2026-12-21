@@ -5,6 +5,9 @@
     const MAX_PARTICLES = 680;
     const seen = new Set();
     const active = [];
+    const turretIcons = {w: new Image(), b: new Image()};
+    turretIcons.w.src = "assets/facilities/turret-w.svg";
+    turretIcons.b.src = "assets/facilities/turret-b.svg";
     let canvas = null;
     let ctx = null;
     let frameId = 0;
@@ -456,63 +459,35 @@
         ctx.restore();
     }
 
-    function drawCramTurret(source, target, tile, now, flash = false) {
+    function drawCramTurret(source, target, tile, color, flash = false) {
+        const image = turretIcons[color === "w" ? "w" : "b"];
         const scale = clamp(tile / 72, 0.58, 1.08);
+        const size = tile * scale;
         const angle = Math.atan2(target.y - source.y, target.x - source.x);
-        const muzzleX = 39 * scale;
-        const muzzleY = 4 * scale;
+        const localAngle = -0.686;
+        const rotation = angle - localAngle;
+        const localX = size * 60 / 128;
+        const localY = size * -50 / 128;
         const muzzle = {
-            x: source.x + Math.cos(angle) * muzzleX - Math.sin(angle) * muzzleY,
-            y: source.y + tile * 0.08 + Math.sin(angle) * muzzleX + Math.cos(angle) * muzzleY
+            x: source.x + Math.cos(rotation) * localX - Math.sin(rotation) * localY,
+            y: source.y + tile * 0.08 + Math.sin(rotation) * localX + Math.cos(rotation) * localY
         };
+        if (!image.complete || !image.naturalWidth)
+            return muzzle;
         ctx.save();
         ctx.translate(source.x, source.y + tile * 0.08);
-        ctx.scale(scale, scale);
-        ctx.fillStyle = "rgba(13,24,34,.32)";
-        ctx.beginPath();
-        ctx.ellipse(0, 19, 23, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#203344";
-        ctx.strokeStyle = "#aabac6";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-24, 8, 48, 14, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#526a7d";
-        ctx.beginPath();
-        ctx.arc(0, 6, 15, Math.PI, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.save();
-        ctx.translate(0, 4);
-        ctx.rotate(angle);
-        ctx.fillStyle = "#71889a";
-        ctx.strokeStyle = "#d2dce3";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(-9, -9, 26, 18, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#344b5d";
-        ctx.fillRect(1, -6, 11, 12);
-        ctx.fillStyle = "#dce6eb";
-        ctx.fillRect(13, -5, 25, 4);
-        ctx.fillRect(13, 2, 25, 4);
-        ctx.fillStyle = "#536a7b";
-        ctx.fillRect(18, -4, 16, 2);
-        ctx.fillRect(18, 3, 16, 2);
+        ctx.rotate(rotation);
+        ctx.drawImage(image, -size / 2, -size / 2, size, size);
         if (flash) {
-            const glow = ctx.createRadialGradient(39, 0, 1, 39, 0, 17);
+            const glow = ctx.createRadialGradient(localX, localY, 1, localX, localY, size * 0.16);
             glow.addColorStop(0, "#fff9cf");
             glow.addColorStop(0.3, "#ffc96a");
             glow.addColorStop(1, "rgba(255,116,32,0)");
             ctx.fillStyle = glow;
             ctx.beginPath();
-            ctx.ellipse(39, 0, 17, 8, 0, 0, Math.PI * 2);
+            ctx.ellipse(localX, localY, size * 0.16, size * 0.09, 0, 0, Math.PI * 2);
             ctx.fill();
         }
-        ctx.restore();
         ctx.restore();
         return muzzle;
     }
@@ -553,7 +528,7 @@
                 const movingRatio = clamp(elapsed / missile.duration, 0, ratio);
                 const movingTarget = missile.geometry.at(movingRatio);
                 const activeFlash = elapsed - lastShotAt >= 0 && elapsed - lastShotAt < 72;
-                const muzzle = drawCramTurret(source, movingTarget, tile, now, activeFlash);
+                const muzzle = drawCramTurret(source, movingTarget, tile, defense.color, activeFlash);
                 const first = Math.max(0, fired - 10);
                 const hitShot = Math.max(0, Number(defense.hitIndex) - 1);
                 for (let shot = first; shot < fired; shot++) {

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"><title>C-RAM anti-air turret</title><defs><linearGradient id="shell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffbed"/><stop offset="1" stop-color="#d7ceb8"/></linearGradient></defs><g stroke="#37362f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+  <ellipse cx="64" cy="110" rx="48" ry="8" fill="#a9a18c" stroke="none"/>
+  <path d="M20 91h88l8 12H12z" fill="#d7ceb8"/>
+  <rect x="16" y="100" width="96" height="14" rx="6" fill="url(#shell)"/>
+  <path d="M29 105h70M37 110h54" fill="none" stroke="#766f5d" stroke-width="2"/>
+  <circle cx="34" cy="107" r="4" fill="#d7a943" stroke="none"/><circle cx="94" cy="107" r="4" fill="#d7a943" stroke="none"/>
+  <path d="M35 87q0-10 8-15l9-5h24l10 5q8 5 8 15v8H35z" fill="url(#shell)"/>
+  <path d="M43 75q5-11 21-11t21 11v8H43z" fill="#d7ceb8"/>
+  <path d="M52 71q12-8 24 0v8H52z" fill="#a9a18c"/>
+  <path d="M69 67 86 38q3-5 8-2l7 4q4 3 1 7L84 77z" fill="#d7ceb8"/>
+  <path d="m91 36 10 5 20-18 3-8-9 1z" fill="url(#shell)"/>
+  <path d="m98 41 9 5 20-18 1-8-9 2z" fill="#d7ceb8"/>
+  <path d="M111 25 123 13M113 29l12-12" fill="none" stroke="#766f5d" stroke-width="2"/>
+  <path d="M44 87h40" fill="none" stroke="#d7a943" stroke-width="3"/>
+  <circle cx="63" cy="85" r="5" fill="#d7a943"/>
+</g></svg>

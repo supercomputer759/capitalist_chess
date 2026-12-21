@@ -3797,8 +3797,6 @@ footer {
 .warfare-panel button:disabled { opacity: .5; cursor: not-allowed; }
 .warfare-slots { display: flex; flex-wrap: wrap; gap: 4px; }
 .warfare-slot { padding: 3px 6px; border-radius: 5px; background: #e7e1d5; font-size: 10px; }
-.warfare-facility-icon { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 78%; height: 78%; border: 2px solid #453c2c; border-radius: 10px; background: linear-gradient(135deg,#e9d99c,#7b6c45); box-shadow: 0 2px 5px #0005; font-size: clamp(18px,3vw,38px); }
-.warfare-facility-icon.turret { border-radius: 50%; background: linear-gradient(135deg,#b8c3ba,#53635b); }
 .warfare-facility-hp { position: absolute; z-index: 2; inset: auto 5% 4%; height: 5px; overflow: hidden; border: 1px solid #241f18; border-radius: 999px; background: #d1c8b7; }
 .warfare-facility-hp i { display: block; height: 100%; background: #4a9d55; }
 .warfare-facility-owner { position: absolute; z-index: 2; inset: 3px 4px auto auto; padding: 1px 4px; border-radius: 8px; color: #fff; background: #29241dcc; font-size: 9px; }
@@ -3814,9 +3812,9 @@ footer {
 @keyframes warfare-flight { from { transform: rotate(var(--angle)) translate3d(0,0,0); } to { transform: rotate(var(--angle)) translate3d(var(--distance, 0),0,0); } }
 @keyframes warfare-impact { from { opacity: .95; scale: .3; box-shadow: 0 0 8px 8px #ff9f3f99; } to { opacity: 0; scale: 2; box-shadow: 0 0 24px 24px #ff9f3f00; } }
 
-.board-facility { position: relative; z-index: 2; display: inline-grid; place-items: center; width: 76%; height: 76%; border: 2px solid #4b402d; border-radius: 12px; color: #30291e; background: linear-gradient(135deg,#f0d38a,#998052); box-shadow: 0 2px 6px #0006; font: 700 clamp(20px,4vw,42px)/1 Georgia,serif; }
-.board-facility.black { color: #f2ead6; border-color: #25231d; background: linear-gradient(135deg,#5a5347,#282720); }
-.board-facility small { position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 2px; border-radius: 50%; color: #fff; background: #ad4239; font: 700 10px/1 Arial,sans-serif; text-align: center; }
+.board-facility { position: relative; z-index: 2; display: inline-grid; place-items: center; width: 82%; height: 82%; pointer-events: none; filter: drop-shadow(0 2px 2px #0006); }
+.board-facility img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+.board-facility small { position: absolute; right: -3px; bottom: -3px; min-width: 16px; padding: 2px; border: 1px solid #fff8; border-radius: 50%; color: #fff; background: #ad4239; font: 700 10px/1 Arial,sans-serif; text-align: center; }
 
 .trade-compose { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:10px 0; }
 .trade-compose label { display:grid; gap:4px; font-size:12px; }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"><title>Missile pod</title><defs><linearGradient id="shell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4b525d"/><stop offset="1" stop-color="#171c25"/></linearGradient></defs><g stroke="#bac0c6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+  <ellipse cx="64" cy="111" rx="49" ry="8" fill="#0b1018" stroke="none"/>
+  <path d="M21 88h86l7 12H14z" fill="#303741"/>
+  <rect x="17" y="98" width="94" height="15" rx="7" fill="url(#shell)"/>
+  <path d="M28 103h72M35 108h58" fill="none" stroke="#b8c0cc" stroke-width="2"/>
+  <circle cx="35" cy="105" r="4" fill="#a68944" stroke="none"/><circle cx="93" cy="105" r="4" fill="#a68944" stroke="none"/>
+  <path d="M30 77 44 58h47l14 19v12H30z" fill="url(#shell)"/>
+  <path d="M40 77h54l-8 12H36z" fill="#303741"/>
+  <path d="M47 60 36 31l9-4 21 31zM61 60 55 23l10-2 12 39zM76 60 78 25l10 1 1 35z" fill="#303741"/>
+  <path d="m39 29 7-4 4 8-7 4zM56 20l9-2 2 10-9 2zM79 22l10 1-1 9-10-1z" fill="#a68944"/>
+  <path d="M47 35 60 55M64 31l5 23M83 34l-1 20" fill="none" stroke="#b8c0cc" stroke-width="2"/>
+  <path d="M27 81h74" fill="none" stroke="#a68944" stroke-width="3"/>
+</g></svg>
