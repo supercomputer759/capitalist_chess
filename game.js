@@ -1115,18 +1115,42 @@ function openCheckTurnConfirm(onConfirm, warning) {
         cancelButton = document.getElementById("checkTurnCancelButton");
     if (!modal || !title || !message || !confirmButton || !cancelButton)
         return;
-    if (warning.kind === "kingCapture") {
-        title.textContent = langText("dialog.kingCaptureTitle", "킹 포획 위험");
+    if (warning.kind === "dangerousMove") {
+        title.textContent = langText("dialog.dangerousMoveTitle", "\uC704\uD5D8\uD55C \uCE78\uC73C\uB85C \uC774\uB3D9");
+        if (warning.piece && warning.attackRestrictionExpires) {
+            message.textContent = langText(
+                "dialog.dangerousMoveThreat",
+                "{destination}(\uC73C)\uB85C \uC774\uB3D9\uD558\uBA74 {piece}({square})\uC758 \uACF5\uACA9 \uC81C\uD55C\uC774 \uD480\uB9B0 \uB4A4 \uD0B9\uC774 \uD3EC\uD68D\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uADF8\uB798\uB3C4 \uC774\uB3D9\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?",
+                warning
+            );
+        } else if (warning.piece) {
+            message.textContent = langText(
+                "dialog.dangerousMoveCapture",
+                "{destination}(\uC73C)\uB85C \uC774\uB3D9\uD558\uBA74 {piece}({square})\uC5D0\uAC8C \uD0B9\uC774 \uD3EC\uD68D\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uADF8\uB798\uB3C4 \uC774\uB3D9\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?",
+                warning
+            );
+        } else {
+            message.textContent = langText(
+                "dialog.dangerousMoveCheck",
+                "{destination}(\uC73C)\uB85C \uC774\uB3D9\uD558\uBA74 \uD0B9\uC774 \uACF5\uACA9\uBC1B\uAC8C \uB429\uB2C8\uB2E4. \uADF8\uB798\uB3C4 \uC774\uB3D9\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?",
+                warning
+            );
+        }
+        confirmButton.textContent = langText("button.moveAnyway", "\uADF8\uB798\uB3C4 \uC774\uB3D9");
+    } else if (warning.kind === "kingCapture") {
+        confirmButton.textContent = langText("button.endTurn", "\uD134 \uC885\uB8CC");
+        title.textContent = langText("dialog.kingCaptureTitle", "\uD0B9 \uD3EC\uD68D \uC704\uD5D8");
         message.textContent = langText(
             "dialog.kingCaptureThreat",
-            "{piece}({square})이 다음 턴에 킹을 바로 포획할 수 있습니다. 그래도 턴을 종료하시겠습니까?",
+            "{piece}({square})\uC774 \uB2E4\uC74C \uD134\uC5D0 \uD0B9\uC744 \uBC14\uB85C \uD3EC\uD68D\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uADF8\uB798\uB3C4 \uD134\uC744 \uC885\uB8CC\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?",
             warning
         );
     } else {
-        title.textContent = langText("dialog.checkTitle", "체크 상태");
+        confirmButton.textContent = langText("button.endTurn", "\uD134 \uC885\uB8CC");
+        title.textContent = langText("dialog.checkTitle", "\uCCB4\uD06C \uC0C1\uD0DC");
         message.textContent = langText(
             "dialog.endTurnInCheck",
-            "현재 킹이 체크 상태입니다. 그래도 턴을 종료하시겠습니까?"
+            "\uD604\uC7AC \uD0B9\uC774 \uCCB4\uD06C \uC0C1\uD0DC\uC785\uB2C8\uB2E4. \uADF8\uB798\uB3C4 \uD134\uC744 \uC885\uB8CC\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?"
         );
     }
     const previousFocus = document.activeElement;
@@ -2552,30 +2576,32 @@ function payAndAP(amount, apCost, label) {
 function activeInCheck() {
     return isKingInCheck(state.turn, state.board);
 }
-function predictNextTurnKingCapture(color = state.turn) {
+function predictKingCaptureAfterTurn(color, sourceBoard, nextTurnNo) {
     const attackerColor = enemyColor(color),
-        king = findKing(color);
+        board = cloneBoard(sourceBoard),
+        king = findKing(color, board);
     if (!king || state.players[color]?.insurance)
         return null;
-    const board = cloneBoard(),
-        nextTurnNo = state.turnNo + 1;
     for (let r = 0; r < 8; r++)
         for (let c = 0; c < 8; c++) {
             const unit = board[r][c];
             if (!unit || unit.color !== attackerColor || !unit.purchaseLocked)
                 continue;
+            const previousAttackLock = Number(unit.attackLockedTurns) || 0;
             if (!unit.active && Number(unit.activationTurn) <= nextTurnNo) {
                 unit.active = true;
-                const attackLock = Number(unit.attackLockedTurns) || 0;
-                if (attackLock > 0)
-                    unit.attackLockedTurns = attackLock - 1;
+                if (previousAttackLock > 0)
+                    unit.attackLockedTurns = previousAttackLock - 1;
             } else if (
                 unit.active && Number(unit.activationTurn) < nextTurnNo &&
-                Number(unit.attackLockedTurns) > 0
+                previousAttackLock > 0
             ) {
-                unit.attackLockedTurns = Number(unit.attackLockedTurns) - 1;
+                unit.attackLockedTurns = previousAttackLock - 1;
             }
+            if (previousAttackLock > 0 && Number(unit.attackLockedTurns) === 0)
+                unit.attackRestrictionExpires = true;
         }
+    let firstThreat = null;
     for (let r = 0; r < 8; r++)
         for (let c = 0; c < 8; c++) {
             const unit = board[r][c];
@@ -2584,9 +2610,19 @@ function predictNextTurnKingCapture(color = state.turn) {
                 !pseudoMoves(r, c, board, true).some(target => target.r === king.r && target.c === king.c)
             )
                 continue;
-            return {piece: pieceName(unit, attackerColor), square: sqName(r, c)};
+            const threat = {
+                piece: pieceName(unit, attackerColor),
+                square: sqName(r, c),
+                attackRestrictionExpires: Boolean(unit.attackRestrictionExpires)
+            };
+            if (threat.attackRestrictionExpires)
+                return threat;
+            firstThreat ||= threat;
         }
-    return null;
+    return firstThreat;
+}
+function predictNextTurnKingCapture(color = state.turn) {
+    return predictKingCaptureAfterTurn(color, state.board, state.turnNo + 1);
 }
 function endTurnWarning(color = state.turn) {
     if (isKingInCheck(color, state.board))
@@ -4727,38 +4763,30 @@ function buildSpecialShop() {
         const unit = state.board[r][c];
         if (!unit || unit.color !== state.turn || state.mode)
             return [];
-        return legalMovesFor(r, c).filter(target => {
-            const ranged = isRangedCapture(unit, target);
-            const board = window
-                .ChessRules
-                .simulate(state, {
-                    r,
-                    c
-                }, target, ranged);
-            const info = window
-                    .ChessRules
-                    .moveInfo(state, {
-                        r,
-                        c
-                    }, target),
-                victim = state.board[info.capture.r][info.capture.c];
-            const explosion = victim
-                ?.specialId && specialAbility(
-                    specialDef(victim.specialId),
-                    "explode_on_capture"
-                );
-            if (explosion) {
-                const radius = Number(
-                    explosion.params
-                        ?.radius
-                ) || 1;
-                for (let rr = target.r - radius; rr <= target.r + radius; rr++)
-                    for (let cc = target.c - radius; cc <= target.c + radius; cc++)
-                        if (inBounds(rr, cc))
-                            board[rr][cc] = null;
-                        }
-                    return isKingInCheck(unit.color, board);
-        });
+        return legalMovesFor(r, c).filter(target => Boolean(kingDangerAfterMove(r, c, target)));
+    }
+    function kingDangerAfterMove(r, c, target) {
+        const unit = state.board[r][c];
+        if (!unit)
+            return false;
+        const ranged = isRangedCapture(unit, target),
+            board = window.ChessRules.simulate(state, {r, c}, target, ranged),
+            info = window.ChessRules.moveInfo(state, {r, c}, target),
+            victim = state.board[info.capture.r][info.capture.c],
+            explosion = victim?.specialId && specialAbility(
+                specialDef(victim.specialId),
+                "explode_on_capture"
+            );
+        if (explosion) {
+            const radius = Number(explosion.params?.radius) || 1;
+            for (let rr = target.r - radius; rr <= target.r + radius; rr++)
+                for (let cc = target.c - radius; cc <= target.c + radius; cc++)
+                    if (inBounds(rr, cc))
+                        board[rr][cc] = null;
+        }
+        if (isKingInCheck(unit.color, board))
+            return {kind: "check"};
+        return predictKingCaptureAfterTurn(unit.color, board, state.turnNo + 1);
     }
     function legalMovesFor(r, c) {
         const p = state.board[r][c];
@@ -5163,9 +5191,25 @@ function buildSpecialShop() {
         options.querySelector("button")?.focus();
     }
 
-    function requestMove(fr, fc, tr, tc) {
+    function requestMove(fr, fc, tr, tc, confirmedRisk = false) {
         const moving = state.board[fr]?.[fc];
         if (!moving) return;
+        if (!legalMovesFor(fr, fc).some(target => target.r === tr && target.c === tc))
+            return;
+        if (!confirmedRisk) {
+            const danger = kingDangerAfterMove(fr, fc, {r: tr, c: tc});
+            if (danger) {
+                const warning = {
+                    kind: "dangerousMove",
+                    destination: sqName(tr, tc),
+                    ...(danger.kind === "check" ? {} : danger)
+                };
+                return openCheckTurnConfirm(
+                    () => requestMove(fr, fc, tr, tc, true),
+                    warning
+                );
+            }
+        }
         const isPromotion = moving.type === "p" && !moving.specialId &&
             (tr === 0 || tr === 7);
         const submit = promotion => {
