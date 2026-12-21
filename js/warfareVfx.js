@@ -22,6 +22,13 @@
         if (![rect.left, rect.top, rect.width, rect.height, boardRect.left, boardRect.top].every(Number.isFinite)) return null;
         return {x: rect.left + rect.width / 2 - boardRect.left, y: rect.top + rect.height / 2 - boardRect.top};
     };
+    const squareSize = square => {
+        const element = document.querySelector(`.square[data-r="${square?.r}"][data-c="${square?.c}"]`);
+        const rect = element?.getBoundingClientRect();
+        return rect && Number.isFinite(rect.width) && Number.isFinite(rect.height)
+            ? Math.min(rect.width, rect.height)
+            : 64;
+    };
 
     function ensureCanvas() {
         if (canvas?.isConnected && ctx) return true;
@@ -82,7 +89,9 @@
 
     function nearestPathRatio(missile, point) {
         const from = missile.source;
-        const to = missile.interceptPoint || missile.target;
+        // Normalize against the attacker's full route. Using the interception
+        // square here makes it look like the interceptor launches after impact.
+        const to = missile.target;
         if (!from || !to || !point) return 0.72;
         const length = Math.max(Math.abs(to.r - from.r), Math.abs(to.c - from.c), 1);
         return clamp(Math.max(Math.abs(point.r - from.r), Math.abs(point.c - from.c)) / length, 0.08, 0.92);
@@ -134,17 +143,17 @@
                 ctx.globalAlpha = fade * 0.38;
                 const radius = clamp(particle.size, 1, 100);
                 const gradient = ctx.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, radius);
-                gradient.addColorStop(0, "rgba(218,224,232,.65)");
-                gradient.addColorStop(0.45, "rgba(125,143,162,.42)");
-                gradient.addColorStop(1, "rgba(41,54,70,0)");
+                gradient.addColorStop(0, particle.smokeColor || "rgba(218,224,232,.65)");
+                gradient.addColorStop(0.45, particle.smokeMid || "rgba(125,143,162,.42)");
+                gradient.addColorStop(1, particle.smokeEnd || "rgba(41,54,70,0)");
                 ctx.fillStyle = gradient;
                 ctx.beginPath();
                 ctx.ellipse(particle.x, particle.y, radius * 1.12, radius * 0.78, 0, 0, Math.PI * 2);
                 ctx.fill();
             } else {
                 ctx.globalAlpha = fade * 0.9;
-                ctx.fillStyle = "#ffd277";
-                ctx.shadowColor = "#ff6a27";
+                ctx.fillStyle = particle.color || "#ffd277";
+                ctx.shadowColor = particle.glow || "#ff6a27";
                 ctx.shadowBlur = 11;
                 ctx.beginPath();
                 ctx.arc(particle.x, particle.y, clamp(particle.size, 1, 12), 0, Math.PI * 2);
@@ -228,7 +237,58 @@
         ctx.restore();
     }
 
+    function drawInterceptExplosion(explosion, now) {
+        const age = Math.max(0, now - explosion.started) / 1000;
+        const radius = 24 + age * 185;
+        const fade = clamp(1 - age / 0.82, 0, 1);
+        if (!Number.isFinite(explosion.x + explosion.y + radius)) return;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        const glow = ctx.createRadialGradient(explosion.x, explosion.y, 1, explosion.x, explosion.y, radius);
+        glow.addColorStop(0, "rgba(255,255,255,.98)");
+        glow.addColorStop(0.16, "rgba(211,239,255,.95)");
+        glow.addColorStop(0.42, "rgba(110,190,255,.58)");
+        glow.addColorStop(1, "rgba(65,145,255,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(explosion.x, explosion.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        for (let ring = 0; ring < 2; ring++) {
+            ctx.globalAlpha = fade * (1 - ring * 0.28);
+            ctx.strokeStyle = ring === 0 ? "#f4fbff" : "#83caff";
+            ctx.lineWidth = ring === 0 ? 3 : 1.5;
+            ctx.beginPath();
+            ctx.arc(explosion.x, explosion.y, radius * (0.58 + ring * 0.34), 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        if (age < 0.09) {
+            ctx.globalAlpha = 1 - age / 0.09;
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(explosion.x, explosion.y, 19 + age * 100, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = fade;
+        for (const shard of explosion.shards) {
+            const distance = shard.speed * age;
+            const x = explosion.x + Math.cos(shard.angle) * distance;
+            const y = explosion.y + Math.sin(shard.angle) * distance;
+            if (!Number.isFinite(x + y)) continue;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(shard.rotation + age * 11);
+            ctx.fillStyle = "#d9f2ff";
+            ctx.fillRect(-shard.radius, -shard.radius / 2, shard.radius * 2, shard.radius);
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
     function drawExplosion(explosion, now) {
+        if (explosion.type === "intercept") {
+            drawInterceptExplosion(explosion, now);
+            return;
+        }
         const age = Math.max(0, now - explosion.started) / 1000;
         const fade = clamp(1 - age / 1.65, 0, 1);
         const radius = 270 * explosion.size * (0.45 + age);
@@ -301,71 +361,222 @@
         ctx.restore();
     }
 
-    function makeExplosion(position, now, size = 1) {
+    function makeExplosion(position, now, size = 1, type = "impact") {
         return {
             x: position.x,
             y: position.y,
             started: now,
             size,
-            shards: Array.from({length: 34}, () => ({
+            type,
+            shards: Array.from({length: type === "intercept" ? 22 : 34}, () => ({
                 angle: random(0, Math.PI * 2),
-                speed: random(70, 360),
-                radius: random(2, 6),
+                speed: type === "intercept" ? random(95, 440) : random(70, 360),
+                radius: type === "intercept" ? random(1.2, 3.8) : random(2, 6),
                 rotation: random(0, Math.PI * 2),
-                color: Math.random() < 0.5 ? "#f8bd61" : "#ff7238"
+                color: type === "intercept" ? "#d9f2ff" : (Math.random() < 0.5 ? "#f8bd61" : "#ff7238")
             }))
         };
+    }
+
+    function interceptorGeometry(start, end, tile, side = 1) {
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const distance = Math.max(1, Math.hypot(dx, dy));
+        const bend = Math.min(tile * 0.72, distance * 0.2) * side;
+        const control = {
+            x: (start.x + end.x) / 2 - dy / distance * bend,
+            y: (start.y + end.y) / 2 + dx / distance * bend - tile * 0.14
+        };
+        const at = t => quadratic(start, control, end, t);
+        const angleAt = t => {
+            const before = at(Math.max(0, t - 0.006));
+            const after = at(Math.min(1, t + 0.006));
+            return Math.atan2(after.y - before.y, after.x - before.x);
+        };
+        return {at, angleAt};
+    }
+
+    function drawPatriotMissile(geometry, progress, now, tile) {
+        const point = geometry.at(progress);
+        const angle = geometry.angleAt(progress);
+        const scale = clamp(tile / 68, 0.62, 1.08);
+        ctx.save();
+        // 짧고 굽은 배기 흔적만 남겨 발사대에서 뻗는 빔처럼 보이지 않게 합니다.
+        for (let segment = 0; segment < 8; segment++) {
+            const t0 = Math.max(0, progress - 0.25 + segment * 0.03);
+            const t1 = Math.min(progress, t0 + 0.045);
+            if (t1 <= t0) continue;
+            ctx.globalAlpha = 0.48 * (segment + 1) / 8;
+            ctx.strokeStyle = segment > 5 ? "#e8fbff" : "#4ccfff";
+            ctx.lineWidth = (2.8 - segment * 0.17) * scale;
+            ctx.shadowColor = "#2ac7ff";
+            ctx.shadowBlur = 8 * scale;
+            ctx.beginPath();
+            const from = geometry.at(t0);
+            const to = geometry.at(t1);
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+        }
+        ctx.translate(point.x, point.y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+        const flicker = Math.sin(now / 34) * 1.8;
+        const flame = ctx.createLinearGradient(-22, 0, -2, 0);
+        flame.addColorStop(0, "rgba(23,157,255,0)");
+        flame.addColorStop(0.52, "#36bfff");
+        flame.addColorStop(1, "#efffff");
+        ctx.fillStyle = flame;
+        ctx.shadowColor = "#27bfff";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(-3, -3);
+        ctx.quadraticCurveTo(-11, -5 - flicker, -23, 0);
+        ctx.quadraticCurveTo(-11, 5 + flicker, -3, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 4;
+        ctx.fillStyle = "#c9d7df";
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(1, -3.2);
+        ctx.lineTo(-10, -2.4);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(-10, 2.4);
+        ctx.lineTo(1, 3.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f4fbff";
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(2, -1.5);
+        ctx.lineTo(2, 1.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawCramTurret(source, target, tile, now, flash = false) {
+        const scale = clamp(tile / 72, 0.58, 1.08);
+        const angle = Math.atan2(target.y - source.y, target.x - source.x);
+        const muzzleX = 39 * scale;
+        const muzzleY = 4 * scale;
+        const muzzle = {
+            x: source.x + Math.cos(angle) * muzzleX - Math.sin(angle) * muzzleY,
+            y: source.y + tile * 0.08 + Math.sin(angle) * muzzleX + Math.cos(angle) * muzzleY
+        };
+        ctx.save();
+        ctx.translate(source.x, source.y + tile * 0.08);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = "rgba(13,24,34,.32)";
+        ctx.beginPath();
+        ctx.ellipse(0, 19, 23, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#203344";
+        ctx.strokeStyle = "#aabac6";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-24, 8, 48, 14, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#526a7d";
+        ctx.beginPath();
+        ctx.arc(0, 6, 15, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(0, 4);
+        ctx.rotate(angle);
+        ctx.fillStyle = "#71889a";
+        ctx.strokeStyle = "#d2dce3";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-9, -9, 26, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#344b5d";
+        ctx.fillRect(1, -6, 11, 12);
+        ctx.fillStyle = "#dce6eb";
+        ctx.fillRect(13, -5, 25, 4);
+        ctx.fillRect(13, 2, 25, 4);
+        ctx.fillStyle = "#536a7b";
+        ctx.fillRect(18, -4, 16, 2);
+        ctx.fillRect(18, 3, 16, 2);
+        if (flash) {
+            const glow = ctx.createRadialGradient(39, 0, 1, 39, 0, 17);
+            glow.addColorStop(0, "#fff9cf");
+            glow.addColorStop(0.3, "#ffc96a");
+            glow.addColorStop(1, "rgba(255,116,32,0)");
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.ellipse(39, 0, 17, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+        ctx.restore();
+        return muzzle;
     }
 
     function drawDefense(missile, now, elapsed) {
         for (const defense of missile.defenses || []) {
             const source = pointForSquare(defense.source);
-            const aim = pointForSquare(defense.interceptPoint || missile.interceptPoint || missile.target);
-            if (!source || !aim) continue;
+            const tile = squareSize(defense.source);
+            if (!source || !missile.geometry) continue;
             const ratio = nearestPathRatio(missile, defense.interceptPoint || missile.target);
             const contactAt = ratio * missile.duration;
+            const contact = missile.geometry.at(ratio);
             if (defense.kind === "patriot") {
-                const launchAt = Math.max(0, contactAt - 650);
-                const progress = clamp((elapsed - launchAt) / 650, 0, 1);
-                if (elapsed >= launchAt && elapsed <= contactAt + 80 && progress < 1.02) {
-                    const point = {x: source.x + (aim.x - source.x) * progress, y: source.y + (aim.y - source.y) * progress};
-                    ctx.save();
-                    ctx.strokeStyle = "rgba(91,224,255,.6)";
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    ctx.moveTo(source.x, source.y);
-                    ctx.lineTo(point.x, point.y);
-                    ctx.stroke();
-                    ctx.fillStyle = "#a8f2ff";
-                    ctx.shadowColor = "#39c7ff";
-                    ctx.shadowBlur = 18;
-                    ctx.beginPath();
-                    ctx.arc(point.x, point.y, 5, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.restore();
+                const duration = Math.max(90, Math.min(950, contactAt * 0.34));
+                const launchAt = Math.max(0, contactAt - duration);
+                const flightDuration = Math.max(1, contactAt - launchAt);
+                const end = {...contact};
+                if (!defense.intercepted) {
+                    const side = Number(defense.facilityId) % 2 ? 1 : -1;
+                    end.x -= Math.sin(missile.geometry.angleAt(ratio)) * tile * 0.2 * side;
+                    end.y += Math.cos(missile.geometry.angleAt(ratio)) * tile * 0.2 * side;
+                }
+                if (elapsed >= launchAt && elapsed <= contactAt) {
+                    const progress = clamp((elapsed - launchAt) / flightDuration, 0, 1);
+                    const side = Number(defense.facilityId) % 2 ? 1 : -1;
+                    const path = interceptorGeometry(source, end, tile, side);
+                    drawPatriotMissile(path, progress, now, tile);
                 }
             } else if (defense.kind === "turret") {
                 const rpm = Math.max(60, Number(missile.event.roundsPerMinute) || 3600);
                 const interval = 60000 / rpm;
                 const total = Math.max(0, Math.min(120, Number(defense.shots) || 0));
-                const burst = total * interval;
-                const fireAt = Math.max(0, contactAt - burst);
+                if (!total) continue;
+                const travelMs = Math.min(190, Math.max(90, contactAt * 0.12));
+                const fireAt = Math.max(0, contactAt - Math.max(total * interval, travelMs + interval));
                 const fired = Math.min(total, Math.max(0, Math.floor((elapsed - fireAt) / interval) + 1));
-                const first = Math.max(0, fired - 8);
+                const lastShotAt = fired ? fireAt + (fired - 1) * interval : -Infinity;
+                const movingRatio = clamp(elapsed / missile.duration, 0, ratio);
+                const movingTarget = missile.geometry.at(movingRatio);
+                const activeFlash = elapsed - lastShotAt >= 0 && elapsed - lastShotAt < 72;
+                const muzzle = drawCramTurret(source, movingTarget, tile, now, activeFlash);
+                const first = Math.max(0, fired - 10);
+                const hitShot = Math.max(0, Number(defense.hitIndex) - 1);
                 for (let shot = first; shot < fired; shot++) {
                     const shotAt = fireAt + shot * interval;
-                    const travel = clamp((elapsed - shotAt) / 190, 0, 1);
-                    const targetTime = clamp((shotAt + 190) / missile.duration, 0, ratio);
-                    const movingTarget = missile.geometry.at(targetTime);
-                    const tip = {x: source.x + (movingTarget.x - source.x) * travel, y: source.y + (movingTarget.y - source.y) * travel};
+                    const travel = clamp((elapsed - shotAt) / travelMs, 0, 1);
+                    const targetTime = clamp((shotAt + travelMs) / missile.duration, 0, ratio);
+                    const targetPoint = missile.geometry.at(targetTime);
+                    const successfulRound = defense.intercepted && shot === hitShot;
+                    const sign = shot % 2 ? 1 : -1;
+                    const spread = successfulRound ? 0 : tile * (0.24 + ((shot * 17) % 5) * 0.065);
+                    const end = {
+                        x: targetPoint.x + Math.cos(missile.geometry.angleAt(targetTime) + Math.PI / 2) * spread * sign,
+                        y: targetPoint.y + Math.sin(missile.geometry.angleAt(targetTime) + Math.PI / 2) * spread * sign
+                    };
+                    const tip = {x: muzzle.x + (end.x - muzzle.x) * travel, y: muzzle.y + (end.y - muzzle.y) * travel};
                     ctx.save();
-                    ctx.globalAlpha = 0.8 * (1 - travel * 0.45);
-                    ctx.strokeStyle = "#ffe59a";
-                    ctx.lineWidth = 1.4;
-                    ctx.shadowColor = "#ffad36";
-                    ctx.shadowBlur = 8;
+                    ctx.globalAlpha = 0.78 * (1 - travel * 0.5);
+                    ctx.strokeStyle = successfulRound ? "#fff3c4" : "#ffcf72";
+                    ctx.lineWidth = successfulRound ? 1.6 : 1;
+                    ctx.shadowColor = successfulRound ? "#fff0ad" : "#ff9d35";
+                    ctx.shadowBlur = successfulRound ? 8 : 4;
                     ctx.beginPath();
-                    ctx.moveTo(source.x, source.y);
+                    ctx.moveTo(muzzle.x, muzzle.y);
                     ctx.lineTo(tip.x, tip.y);
                     ctx.stroke();
                     ctx.restore();
@@ -392,19 +603,27 @@
         drawDefense(missile, now, elapsed);
         if (!missile.explosion && (missile.intercepted || missile.hit)) {
             const position = missile.geometry.at(ratio);
-            missile.explosion = makeExplosion(position, now, missile.intercepted ? 0.7 : 1);
-            for (let index = 0; index < 150; index++) {
+            missile.explosion = makeExplosion(position, now, 1, missile.intercepted ? "intercept" : "impact");
+            const intercept = missile.intercepted;
+            const particleCount = intercept ? 95 : 150;
+            for (let index = 0; index < particleCount; index++) {
                 const angle = random(0, Math.PI * 2);
-                const speed = random(45, 330);
+                const speed = intercept ? random(65, 390) : random(45, 330);
+                const smoke = intercept ? Math.random() < 0.28 : Math.random() < 0.55;
                 missile.particles.push({
                     x: position.x,
                     y: position.y,
                     vx: Math.cos(angle) * speed,
                     vy: Math.sin(angle) * speed,
                     age: 0,
-                    life: random(450, 1250),
-                    size: random(3, 13),
-                    smoke: Math.random() < 0.55
+                    life: intercept ? random(260, 850) : random(450, 1250),
+                    size: intercept ? random(1.5, 7) : random(3, 13),
+                    smoke,
+                    color: intercept ? (smoke ? "#b8dcf3" : "#d9f2ff") : undefined,
+                    glow: intercept ? "#87cbff" : undefined,
+                    smokeColor: intercept ? "rgba(201,232,255,.6)" : undefined,
+                    smokeMid: intercept ? "rgba(106,160,203,.34)" : undefined,
+                    smokeEnd: intercept ? "rgba(48,91,132,0)" : undefined
                 });
             }
         }
