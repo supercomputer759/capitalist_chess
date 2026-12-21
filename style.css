@@ -1907,7 +1907,9 @@ footer a {
         overflow: visible;
     }
     .right-column {
-        overflow: visible;
+        max-height: min(72dvh, 720px);
+        overflow-y: auto;
+        overflow-x: hidden;
         display: grid;
         grid-template-columns: 1fr 1fr;
     }
@@ -1941,6 +1943,11 @@ footer a {
     .right-column {
         display: flex;
         flex-direction: column;
+    }
+    .right-column {
+        max-height: 62dvh;
+        overflow-y: auto;
+        overflow-x: hidden;
     }
     .piece-shop {
         grid-template-columns: repeat(5,1fr);
@@ -2307,7 +2314,11 @@ footer {
     }
     .right-column {
         height: auto;
-        overflow: visible;
+        max-height: min(72dvh, 720px);
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        scrollbar-gutter: stable;
     }
     .workspace .board-stage {
         width: min(76vw,680px);
@@ -2316,6 +2327,9 @@ footer {
     .fixed-status {
         grid-template-columns: 1fr 0.9fr 1fr;
     }
+}
+@media(max-width:720px) {
+    .workspace .right-column { max-height: 62dvh; }
 }
 
 /* v0.1.5 — scrollable board workspace + precise/lightweight annotations */
@@ -3680,6 +3694,20 @@ footer {
 .selected-facility-head span { color: var(--muted); font-size: 12px; }
 .selected-facility-actions .warfare-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .selected-facility-actions button { padding: 6px 8px; font-size: 12px; }
+.facility-general-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.launcher-console { display: grid; grid-template-columns: minmax(0,1fr) 104px; gap: 8px; align-items: stretch; }
+.launcher-slot-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.launcher-slot-grid .warfare-slot { display: grid; align-content: center; justify-items: center; gap: 3px; min-width: 0; min-height: 48px; aspect-ratio: 1; box-sizing: border-box; border: 1px solid #d2c7ae; border-radius: 8px; }
+.launcher-slot-grid .warfare-slot.loaded { border-color: #d4a13d; background: #f1e5bd; }
+.launcher-slot-grid .warfare-slot.empty { color: var(--muted); }
+.launcher-slot-grid .warfare-slot b { color: var(--muted); font-size: 10px; }
+.launcher-slot-grid .warfare-slot strong { font-size: 11px; text-align: center; overflow-wrap: anywhere; }
+.launcher-fire-actions { display: grid; grid-template-rows: repeat(3,minmax(0,1fr)); gap: 5px; }
+.launcher-fire-actions button { min-height: 0; padding: 5px 6px; font-size: 11px; }
+.launcher-load-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.launcher-load-grid button { display: grid; align-content: center; gap: 2px; min-height: 42px; padding: 5px 7px; font-size: 11px; }
+.launcher-load-grid button:last-child { grid-column: 1/-1; }
+.launcher-load-grid button small { color: var(--muted); font-size: 10px; }
 .warfare-panel button { padding: 6px 8px; font-size: 12px; }
 .warfare-panel button:disabled { opacity: .5; cursor: not-allowed; }
 .warfare-slots { display: flex; flex-wrap: wrap; gap: 4px; }
