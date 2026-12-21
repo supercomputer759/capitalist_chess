@@ -5,9 +5,14 @@
     const MAX_PARTICLES = 680;
     const seen = new Set();
     const active = [];
-    const turretIcons = {w: new Image(), b: new Image()};
-    turretIcons.w.src = "assets/facilities/turret-w.svg";
-    turretIcons.b.src = "assets/facilities/turret-b.svg";
+    const turretIcons = {
+        w: {base: new Image(), head: new Image()},
+        b: {base: new Image(), head: new Image()}
+    };
+    for (const color of ["w", "b"]) {
+        turretIcons[color].base.src = `assets/facilities/turret-base-${color}.svg`;
+        turretIcons[color].head.src = `assets/facilities/turret-head-${color}.svg`;
+    }
     let canvas = null;
     let ctx = null;
     let frameId = 0;
@@ -460,24 +465,25 @@
     }
 
     function drawCramTurret(source, target, tile, color, flash = false) {
-        const image = turretIcons[color === "w" ? "w" : "b"];
+        const icons = turretIcons[color === "w" ? "w" : "b"];
         const scale = clamp(tile / 72, 0.58, 1.08);
         const size = tile * scale;
         const angle = Math.atan2(target.y - source.y, target.x - source.x);
-        const localAngle = -0.686;
+        const localAngle = -0.633;
         const rotation = angle - localAngle;
         const localX = size * 60 / 128;
-        const localY = size * -50 / 128;
+        const localY = size * -44 / 128;
         const muzzle = {
             x: source.x + Math.cos(rotation) * localX - Math.sin(rotation) * localY,
             y: source.y + tile * 0.08 + Math.sin(rotation) * localX + Math.cos(rotation) * localY
         };
-        if (!image.complete || !image.naturalWidth)
-            return muzzle;
         ctx.save();
         ctx.translate(source.x, source.y + tile * 0.08);
+        if (icons.base.complete && icons.base.naturalWidth)
+            ctx.drawImage(icons.base, -size / 2, -size / 2, size, size);
         ctx.rotate(rotation);
-        ctx.drawImage(image, -size / 2, -size / 2, size, size);
+        if (icons.head.complete && icons.head.naturalWidth)
+            ctx.drawImage(icons.head, -size / 2, -size / 2, size, size);
         if (flash) {
             const glow = ctx.createRadialGradient(localX, localY, 1, localX, localY, size * 0.16);
             glow.addColorStop(0, "#fff9cf");

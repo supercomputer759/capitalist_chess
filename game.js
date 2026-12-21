@@ -8243,7 +8243,7 @@ function buildSpecialShop() {
                                             let html = "";
                                             if (facility) {
                                                 const icon = warfareFacilityImagePath(facility.kind, facility.color);
-                                                html += `<span class="board-facility ${facility.color === "w" ? "white" : "black"}" title="${warfareFacilityName(facility.kind)} - ${facility.hp}/${state.warfareSettings.facilityHp}"><img src="${icon}" alt="" draggable="false"><small>${facility.hp}</small></span>`;
+                                                html += `<span class="board-facility ${facility.color === "w" ? "white" : "black"}" title="${warfareFacilityName(facility.kind)} - ${facility.hp}/${state.warfareSettings.facilityHp}"><img src="${icon}" alt="" draggable="false"></span>`;
                                             }
                                             if (p) {
                                                 const visual = p.specialId

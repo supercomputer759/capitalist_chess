@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"><title>C-RAM rotating gun head</title><defs><linearGradient id="shell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffbed"/><stop offset="1" stop-color="#d7ceb8"/></linearGradient></defs><g stroke-linecap="round"><path d="M39 62 51 47Q56 42 64 45l21 7q11 4 12 14l-4 17-23 9-25-8-11-11z" fill="#fffbed" stroke="#37362f" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M42 66 55 53l22 2 8 10-12 15-22 1z" fill="#d7ceb8" stroke="#37362f" stroke-width="2.5"/>
+<path d="M65 57 101 24l8 8-34 38z" fill="#d7ceb8" stroke="#37362f" stroke-width="3" stroke-linejoin="round"/>
+<path d="m73 63 35-35 7 7-34 36z" fill="#fffbed" stroke="#37362f" stroke-width="3" stroke-linejoin="round"/>
+<path d="M84 54 115 23M90 59 120 29" stroke="#766f5d" stroke-width="2"/>
+<path d="m100 24 9-9 13 13-9 9z" fill="#65717b" stroke="#37362f" stroke-width="2.5"/>
+<path d="m107 28 9-9 10 11-9 9z" fill="#fffbed" stroke="#37362f" stroke-width="2.5"/>
+<path d="m112 21 6-7M116 25l7-7" stroke="#766f5d" stroke-width="2"/>
+<circle cx="48" cy="65" r="5" fill="#d7a943" stroke="#37362f" stroke-width="2"/><circle cx="73" cy="72" r="4" fill="#d7a943" stroke="#37362f" stroke-width="2"/>
+<path d="M45 79 38 91l11-7M78 82l7 9 2-12" fill="#d7ceb8" stroke="#37362f" stroke-width="3" stroke-linejoin="round"/></g></svg>

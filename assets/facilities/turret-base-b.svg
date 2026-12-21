@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"><title>C-RAM turret base</title><defs><linearGradient id="shell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4b525d"/><stop offset="1" stop-color="#171c25"/></linearGradient></defs><g stroke-linecap="round"><ellipse cx="64" cy="113" rx="45" ry="7" fill="#0b1018" stroke="none"/>
+<path d="M53 76h22l13 31H78L64 87 50 107H40z" fill="#171c25" stroke="#bac0c6" stroke-width="3" stroke-linejoin="round"/>
+<path d="M58 77h12v28H58z" fill="#4b525d" stroke="#bac0c6" stroke-width="3"/>
+<path d="M29 100h70l8 10H21z" fill="#4b525d" stroke="#bac0c6" stroke-width="3" stroke-linejoin="round"/>
+<path d="M31 105h66" stroke="#b8c0cc" stroke-width="2"/>
+<circle cx="36" cy="105" r="4" fill="#a68944" stroke="#bac0c6" stroke-width="2"/><circle cx="92" cy="105" r="4" fill="#a68944" stroke="#bac0c6" stroke-width="2"/>
+<ellipse cx="64" cy="78" rx="27" ry="11" fill="#171c25" stroke="#bac0c6" stroke-width="3"/>
+<ellipse cx="64" cy="76" rx="18" ry="7" fill="#d0d5d8" stroke="#bac0c6" stroke-width="2"/></g></svg>
