@@ -4073,7 +4073,9 @@ function buildSpecialShop() {
             }
             if (outcome.kind !== "piece" && outcome.kind !== "king") continue;
             const victim = state.board[outcome.target.r]?.[outcome.target.c];
-            if (!victim || victim.id !== outcome.pieceId) continue;
+            // 비행 중에는 턴이 잠기므로 착탄 칸의 현재 기물을 그대로 제거합니다.
+            // 멀티플레이 상태 복원에서 ID 표현이 달라져 피해가 누락되는 것도 막습니다.
+            if (!victim) continue;
             state.board[outcome.target.r][outcome.target.c] = null;
             if (outcome.kind === "king") winner = pending.color;
         }
