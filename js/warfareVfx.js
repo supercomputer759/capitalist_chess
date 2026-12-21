@@ -5,6 +5,7 @@
     const MAX_PARTICLES = 680;
     const seen = new Set();
     const active = [];
+    const hiddenTurretSquares = new Set();
     const turretIcons = {
         w: {base: new Image(), head: new Image()},
         b: {base: new Image(), head: new Image()}
@@ -466,19 +467,18 @@
 
     function drawCramTurret(source, target, tile, color, flash = false) {
         const icons = turretIcons[color === "w" ? "w" : "b"];
-        const scale = clamp(tile / 72, 0.58, 1.08);
-        const size = tile * scale;
+        const size = tile * 0.82;
         const angle = Math.atan2(target.y - source.y, target.x - source.x);
-        const localAngle = -0.633;
+        const localAngle = -0.627;
         const rotation = angle - localAngle;
-        const localX = size * 60 / 128;
-        const localY = size * -44 / 128;
+        const localX = size * 51 / 128;
+        const localY = size * -37 / 128;
         const muzzle = {
             x: source.x + Math.cos(rotation) * localX - Math.sin(rotation) * localY,
-            y: source.y + tile * 0.08 + Math.sin(rotation) * localX + Math.cos(rotation) * localY
+            y: source.y + Math.sin(rotation) * localX + Math.cos(rotation) * localY
         };
         ctx.save();
-        ctx.translate(source.x, source.y + tile * 0.08);
+        ctx.translate(source.x, source.y);
         if (icons.base.complete && icons.base.naturalWidth)
             ctx.drawImage(icons.base, -size / 2, -size / 2, size, size);
         ctx.rotate(rotation);
@@ -496,6 +496,32 @@
         }
         ctx.restore();
         return muzzle;
+    }
+
+    function syncAnimatedTurretSquares() {
+        const visibleNow = new Set();
+        for (const missile of active) {
+            if (missile.finished) continue;
+            for (const defense of missile.defenses || []) {
+                if (defense.kind !== "turret") continue;
+                const icons = turretIcons[defense.color === "w" ? "w" : "b"];
+                if (!icons.base.complete || !icons.base.naturalWidth || !icons.head.complete || !icons.head.naturalWidth)
+                    continue;
+                visibleNow.add(`${defense.source.r},${defense.source.c}`);
+            }
+        }
+        for (const key of hiddenTurretSquares) {
+            if (visibleNow.has(key)) continue;
+            const [r, c] = key.split(",").map(Number);
+            document.querySelector(`.square[data-r="${r}"][data-c="${c}"]`)?.classList.remove("warfare-vfx-turret-active");
+            hiddenTurretSquares.delete(key);
+        }
+        for (const key of visibleNow) {
+            if (hiddenTurretSquares.has(key)) continue;
+            const [r, c] = key.split(",").map(Number);
+            document.querySelector(`.square[data-r="${r}"][data-c="${c}"]`)?.classList.add("warfare-vfx-turret-active");
+            hiddenTurretSquares.add(key);
+        }
     }
 
     function drawDefense(missile, now, elapsed) {
@@ -637,6 +663,7 @@
         }
         if (!boardRect || boardRect.width <= 0 || boardRect.height <= 0) {
             active.length = 0;
+            syncAnimatedTurretSquares();
             frameId = 0;
             return;
         }
@@ -671,6 +698,7 @@
         ctx.restore();
         for (let index = active.length - 1; index >= 0; index--)
             if (active[index].finished) active.splice(index, 1);
+        syncAnimatedTurretSquares();
         if (active.length) frameId = requestAnimationFrame(frame);
         else {
             frameId = 0;
@@ -713,6 +741,7 @@
             });
         }
         if (active.length > 6) active.splice(0, active.length - 6);
+        syncAnimatedTurretSquares();
         if (!frameId && active.length) {
             lastFrame = now;
             frameId = requestAnimationFrame(frame);
