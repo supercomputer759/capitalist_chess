@@ -8023,10 +8023,6 @@ function buildSpecialShop() {
                                         preview.addEventListener("mouseleave", scheduleEvaluationPreviewHide);
                                         preview.dataset.hoverBound = "true";
                                     }
-                                    const glyphs = {
-                                        w: {k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙"},
-                                        b: {k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"}
-                                    };
                                     previewMove.textContent = langText("evaluation.previewNextMove", "다음 수 {move}", {
                                         move: formatEvaluationVariation([position.uci], evaluation.rootSide, evaluation.turnNo || state.turnNo)
                                     });
@@ -8037,14 +8033,17 @@ function buildSpecialShop() {
                                         if (r === position.from.r && c === position.from.c) square.classList.add("from");
                                         if (r === position.to.r && c === position.to.c) square.classList.add("to");
                                         if (piece) {
-                                            square.textContent = glyphs[piece.color]?.[piece.type] || "";
                                             square.classList.add(piece.color === "w" ? "white-piece" : "black-piece");
+                                            square.innerHTML = piece.specialId
+                                                ? pieceVisual(piece)
+                                                : pieceImgTag(piece.color + piece.type, "evaluation-mini-piece", `${piece.color}${piece.type}`);
                                         }
                                         previewBoard.appendChild(square);
                                     }));
+                                    attachImageFallbacks(previewBoard);
                                     const rect = item.getBoundingClientRect();
-                                    const width = 164;
-                                    const height = 192;
+                                    const width = 176;
+                                    const height = 208;
                                     let left = rect.left - width - 8;
                                     if (left < 8) left = Math.min(window.innerWidth - width - 8, rect.right + 8);
                                     preview.style.left = `${Math.max(8, left)}px`;
