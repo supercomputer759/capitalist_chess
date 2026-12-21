@@ -76,10 +76,10 @@ const CFG = {
     ventureMinReturn: 0.5,
     ventureMaxReturn: 1.75,
     bankruptcy: -900,
-    propertyBase: 140,
-    propertyVisitPrice: 50,
-    tollBase: 20,
-    tollVisitIncrement: 15,
+    propertyBase: 350,
+    propertyVisitPrice: 100,
+    tollBase: 50,
+    tollVisitIncrement: 30,
     sellRatio: 0.60,
     brilliantBonus: 180,
     bestBonus: 80,
@@ -3575,6 +3575,10 @@ function buildSpecialShop() {
             return executePieceAbility(id, source, target, passenger);
         }
 
+        const isLegal = state.legalTargets.some(x => x.r === r && x.c === c);
+        if (state.selected && isLegal)
+            return requestMove(state.selected.r, state.selected.c, r, c);
+
         if (facility) {
             state.selectedFacilityId = facility.id;
             state.selected = null;
@@ -3583,12 +3587,6 @@ function buildSpecialShop() {
             renderTileInfo(key);
             return;
         }
-
-        const isLegal = state
-            .legalTargets
-            .some(x => x.r === r && x.c === c);
-        if (state.selected && isLegal)
-            return requestMove(state.selected.r, state.selected.c, r, c);
 
         state.selected = {
             r,
