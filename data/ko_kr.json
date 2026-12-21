@@ -704,7 +704,7 @@
   "warfare.chooseSecondTarget": "두 번째 미사일 목표 칸을 선택해 주세요.",
   "warfare.placeHint": "자기 진영의 빈 칸을 선택해 주세요.",
   "warfare.noLauncher": "작동하는 발사대가 없어요.",
-  "warfare.noAmmo": "선택한 미사일이 장전되어 있지 않아요.",
+  "warfare.noAmmo": "탄약 부족: 선택한 미사일이 장전되어 있지 않아요.",
   "warfare.limit": "시설 개수 제한에 도달했어요.",
   "warfare.loadFailed": "장전할 수 없어요. AP·자금·발사대 용량을 확인해 주세요.",
   "warfare.attackBlocked": "이 턴에는 미사일 발사 후 일반 포획을 할 수 없어요.",

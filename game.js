@@ -4006,8 +4006,15 @@ function buildSpecialShop() {
     function loadMissiles(color, id, type, count) {
         if (!canControlCurrentTurn() || state.turn !== color || !economyFeature("missiles"))
             return false;
+        let paymentFailureLogged = false;
         const result = window.WarfareRules.loadMissiles(state, color, Number(id), type, Number(count), current(),
-            (amount, ap) => purchaseAndAP(economyPrice(amount), ap, warfareMissileName(type)));
+            (amount, ap) => {
+                const paid = purchaseAndAP(economyPrice(amount), ap, warfareMissileName(type));
+                paymentFailureLogged = !paid;
+                return paid;
+            });
+        if (!result && paymentFailureLogged)
+            return false;
         if (!result)
             return log(langText("warfare.loadFailed", "장전할 수 없어. AP·자금·발사대 용량을 확인해."), "bad");
         log(langText("log.piecePlaced", "발사대에 {piece} {count}발 장전 · -{price} / 1 AP", {
@@ -4105,7 +4112,9 @@ function buildSpecialShop() {
         if (selectedAmmo.length !== count)
             return log(langText("warfare.noAmmo", "지대지 미사일이 충분히 장전되어 있지 않아."), "bad");
         if (current().ap < 2)
-            return log(langText("log.apRequired", "지대지 미사일 발사에는 2 AP가 필요해."), "bad");
+            return log(langText("log.apRequired", "{v0}: AP 부족 ({v1} 필요)", {
+                v0: warfareMissileName("ssm"), v1: 2
+            }), "bad");
         useAP(2, langText("warfare.ssm", "지대지 미사일"));
         for (const index of selectedAmmo.reverse()) launcher.ammo.splice(index, 1);
         current().missileFiredThisTurn = true;
@@ -4176,7 +4185,9 @@ function buildSpecialShop() {
                 turns: state.warfareSettings.orbitalBreakerCooldownOwnTurns - (p.ownTurns - p.orbitalBreakerLastFireOwnTurn)
             }), "bad");
         if (p.ap < state.warfareSettings.orbitalBreakerAp)
-            return log(langText("log.apRequired", "궤도파괴미사일 발사 AP가 부족해."), "bad");
+            return log(langText("log.apRequired", "{v0}: AP 부족 ({v1} 필요)", {
+                v0: warfareMissileName("orbitalBreaker"), v1: state.warfareSettings.orbitalBreakerAp
+            }), "bad");
         const target = findKing(enemy) || {r: enemy === "w" ? 7 : 0, c: 4};
         useAP(state.warfareSettings.orbitalBreakerAp, warfareMissileName("orbitalBreaker"));
         launcher.ammo.splice(ammoIndex, 1);

@@ -704,7 +704,7 @@
   "warfare.chooseSecondTarget": "Choose the second missile target square.",
   "warfare.placeHint": "Choose an empty square on your side.",
   "warfare.noLauncher": "No working launcher is available.",
-  "warfare.noAmmo": "That missile is not loaded.",
+  "warfare.noAmmo": "Not enough ammunition: that missile is not loaded.",
   "warfare.limit": "The facility limit has been reached.",
   "warfare.loadFailed": "Unable to load. Check AP, cash, and launcher capacity.",
   "warfare.attackBlocked": "You cannot make a normal capture after firing a missile this turn.",
