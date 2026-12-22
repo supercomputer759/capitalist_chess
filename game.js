@@ -6844,17 +6844,22 @@ function buildSpecialShop() {
                                 window.scheduleChaosTurn = scheduleChaosTurn;
 
                                 function chaosCandidates() {
-                                    const moves = [], units = [], abilities = [];
+                                    const moves = [], units = [], safeUnits = [], abilities = [], safeSquares = [];
                                     for (let r = 0; r < 8; r++)
                                         for (let c = 0; c < 8; c++) {
                                             const unit = state.board[r][c];
                                             if (!unit)
+                                                safeSquares.push({r, c});
+                                            if (!unit)
                                                 continue;
                                             units.push({r, c, unit});
+                                            if (!isKingLike(unit))
+                                                safeUnits.push({r, c, unit});
                                             if (unit.color === state.chaosAI?.botColor)
                                                 for (const target of legalMovesFor(r, c))
-                                                    moves.push({kind: "move", from: {r, c}, to: target});
-                                            if (unit.specialId) {
+                                                    if (!isKingLike(state.board[target.r]?.[target.c]))
+                                                        moves.push({kind: "move", from: {r, c}, to: target});
+                                            if (unit.specialId && !isKingLike(unit)) {
                                                 const def = specialDef(unit.specialId);
                                                 for (const ability of def?.abilities || [])
                                                     if (ability?.id)
@@ -6867,19 +6872,36 @@ function buildSpecialShop() {
                                     if (move) result.push(move);
                                     const source = pick(units);
                                     if (source) {
-                                        let target = {r: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 8)};
-                                        if (target.r === source.r && target.c === source.c)
-                                            target = {r: (target.r + 1) % 8, c: target.c};
-                                        result.push({kind: "teleport", from: {r: source.r, c: source.c}, to: target});
-                                        result.push({kind: "delete", at: {r: source.r, c: source.c}});
-                                        result.push({kind: "transform", at: {r: source.r, c: source.c}});
+                                        const destinations = [];
+                                        for (let r = 0; r < 8; r++)
+                                            for (let c = 0; c < 8; c++)
+                                                if ((r !== source.r || c !== source.c) && !isKingLike(state.board[r][c]))
+                                                    destinations.push({r, c});
+                                        const target = pick(destinations);
+                                        if (target)
+                                            result.push({kind: "teleport", from: {r: source.r, c: source.c}, to: target});
+                                    }
+                                    const destructible = pick(safeUnits);
+                                    if (destructible) {
+                                        result.push({kind: "delete", at: {r: destructible.r, c: destructible.c}});
+                                        result.push({kind: "transform", at: {r: destructible.r, c: destructible.c}});
                                     }
                                     const types = state.specialEnabled
                                         ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
                                         : ["p", "n", "b", "r", "q", "k"];
-                                    result.push({kind: "create", at: {r: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 8)}, color: Math.random() < 0.5 ? "w" : "b", type: types[Math.floor(Math.random() * types.length)]});
+                                    const createSquare = pick(safeSquares);
+                                    if (createSquare)
+                                        result.push({kind: "create", at: createSquare, color: Math.random() < 0.5 ? "w" : "b", type: types[Math.floor(Math.random() * types.length)]});
                                     const ability = pick(abilities);
                                     if (ability) result.push(ability);
+                                    if (state.chaosAI.kingChaosTurn !== state.turnNo) {
+                                        state.chaosAI.kingChaosTurn = state.turnNo;
+                                        if (Math.random() < 0.12) {
+                                            const king = pick(units.filter(entry => isKingLike(entry.unit)));
+                                            if (king)
+                                                result.push({kind: "kingChaos", at: {r: king.r, c: king.c}});
+                                        }
+                                    }
                                     return result;
                                 }
 
@@ -6893,16 +6915,24 @@ function buildSpecialShop() {
                                         if (!moving)
                                             return false;
                                         const captured = state.board[to.r]?.[to.c];
+                                        if (isKingLike(captured))
+                                            return false;
                                         state.board[to.r][to.c] = {...moving, moved: true};
                                         state.board[from.r][from.c] = null;
                                         label = action.kind === "teleport" ? "순간이동" : "불법 이동";
                                         log(`${label}: ${sqName(from.r, from.c)} → ${sqName(to.r, to.c)}${captured ? ` × ${pieceName(captured)}` : ""}`, "gold");
                                     } else if (action.kind === "delete") {
                                         const victim = state.board[action.at.r]?.[action.at.c];
-                                        if (!victim) return false;
+                                        if (!victim || isKingLike(victim)) return false;
                                         state.board[action.at.r][action.at.c] = null;
                                         label = `${pieceName(victim)} 삭제`;
+                                    } else if (action.kind === "kingChaos") {
+                                        const victim = state.board[action.at.r]?.[action.at.c];
+                                        if (!victim || !isKingLike(victim)) return false;
+                                        state.board[action.at.r][action.at.c] = null;
+                                        label = `${pieceName(victim)} 킹 포획`;
                                     } else if (action.kind === "create") {
+                                        if (isKingLike(state.board[action.at.r]?.[action.at.c])) return false;
                                         const unit = SpecialPieces.get(action.type)
                                             ? {...specialPiece(action.type, action.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
                                             : piece(action.type, action.color);
@@ -6911,7 +6941,7 @@ function buildSpecialShop() {
                                         label = `${pieceName(unit)} 생성${victim ? ` · ${pieceName(victim)} 제거` : ""}`;
                                     } else if (action.kind === "transform") {
                                         const currentUnit = state.board[action.at.r]?.[action.at.c];
-                                        if (!currentUnit) return false;
+                                        if (!currentUnit || isKingLike(currentUnit)) return false;
                                         const types = state.specialEnabled
                                             ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
                                             : ["p", "n", "b", "r", "q", "k"];
