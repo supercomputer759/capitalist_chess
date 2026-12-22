@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ChaosAI = require('../js/chaosAI.js');
+const PSYCHO = require('../js/psycho.js');
 
 function harness(random = () => 0.5) {
     const state = {started: true, gameOver: false, turn: 'b'};
@@ -50,4 +51,41 @@ test('CRASH stops without acting after the game ends', () => {
     h.timers.shift().callback();
     assert.equal(h.calls.actions.length, 0);
     assert.equal(h.calls.turns, 0);
+});
+
+test('PSYCHO keeps the requested destruction weights and makes king sacrifice possible', () => {
+    assert.deepEqual({...PSYCHO.actionWeights}, {
+        enemyCapture: 20,
+        friendlyCapture: 20,
+        remove: 15,
+        teleport: 15,
+        spawn: 10,
+        transform: 5,
+        ability: 15
+    });
+    assert.equal(PSYCHO.personality.protectOwnKing, false);
+    assert.equal(PSYCHO.personality.protectAlliedPieces, false);
+    assert.equal(PSYCHO.personality.allowSelfCapture, true);
+    assert.equal(PSYCHO.turn.randomEnd, true);
+});
+
+test('PSYCHO selects an available behavior by its category weight', () => {
+    const candidates = [
+        {category: 'enemyCapture', name: 'enemy'},
+        {category: 'friendlyCapture', name: 'ally'},
+        {category: 'remove', name: 'remove'},
+        {category: 'teleport', name: 'teleport'},
+        {category: 'spawn', name: 'spawn'},
+        {category: 'transform', name: 'transform'},
+        {category: 'ability', name: 'ability'}
+    ];
+    assert.equal(ChaosAI.chooseAction(candidates, PSYCHO, () => 0.19).name, 'enemy');
+    assert.equal(ChaosAI.chooseAction(candidates, PSYCHO, () => 0.20).name, 'ally');
+    assert.equal(ChaosAI.chooseAction(candidates, PSYCHO, () => 0.40).name, 'remove');
+});
+
+test('CRASH can still choose any action uniformly and economics keep a separate chance', () => {
+    const candidates = [{category: 'enemyCapture', name: 'enemy'}, {category: 'economy', name: 'job'}];
+    assert.equal(ChaosAI.chooseAction(candidates, null, () => 0.9).name, 'job');
+    assert.equal(ChaosAI.chooseAction(candidates, PSYCHO, () => 0.14).name, 'job');
 });

@@ -1589,7 +1589,7 @@ function setupLobby() {
             const minDelay = Math.round(lobbyNumber("chaosMinDelay", 300, 0, 10000));
             state.chaosAI = {
                 enabled: true,
-                personality: "crash",
+                personality: document.getElementById("chaosPersonality")?.value === "psycho" ? "psycho" : "crash",
                 playerColor,
                 botColor: enemyColor(playerColor),
                 minActions: Math.min(maxActions, Math.round(lobbyNumber("chaosMinActions", 0, 0, 12))),
@@ -6832,6 +6832,7 @@ function buildSpecialShop() {
                                     window.ChaosAI?.start({
                                         state,
                                         config,
+                                        personality: config.personality === "psycho" ? window.PSYCHO : null,
                                         getCandidates: chaosCandidates,
                                         execute: executeChaosAction,
                                         endTurn: () => {
@@ -6845,7 +6846,8 @@ function buildSpecialShop() {
                                 window.scheduleChaosTurn = scheduleChaosTurn;
 
                                 function chaosCandidates() {
-                                    const moves = [], units = [], safeUnits = [], abilities = [], safeSquares = [];
+                                    const psycho = state.chaosAI?.personality === "psycho";
+                                    const moves = [], units = [], botUnits = [], safeUnits = [], abilities = [], safeSquares = [], enemySquares = [], allySquares = [];
                                     for (let r = 0; r < 8; r++)
                                         for (let c = 0; c < 8; c++) {
                                             const unit = state.board[r][c];
@@ -6854,48 +6856,78 @@ function buildSpecialShop() {
                                             if (!unit)
                                                 continue;
                                             units.push({r, c, unit});
-                                            if (!isKingLike(unit))
-                                                safeUnits.push({r, c, unit});
+                                            if (unit.color === state.chaosAI?.botColor) {
+                                                botUnits.push({r, c, unit});
+                                                if (!isKingLike(unit))
+                                                    safeUnits.push({r, c, unit});
+                                            }
+                                            if (unit.color !== state.chaosAI?.botColor)
+                                                enemySquares.push({r, c, unit});
+                                            else
+                                                allySquares.push({r, c, unit});
                                             if (unit.color === state.chaosAI?.botColor)
                                                 for (const target of legalMovesFor(r, c))
-                                                    if (!isKingLike(state.board[target.r]?.[target.c]))
-                                                        moves.push({kind: "move", from: {r, c}, to: target});
-                                            if (unit.specialId && !isKingLike(unit)) {
+                                                    if (!isKingLike(state.board[target.r]?.[target.c]) || psycho)
+                                                        moves.push({kind: "move", category: state.board[target.r]?.[target.c] ? "enemyCapture" : "move", from: {r, c}, to: target});
+                                            if (unit.specialId && unit.color === state.chaosAI?.botColor && !isKingLike(unit) && operationalSpecialAt(r, c, unit)) {
                                                 const def = specialDef(unit.specialId);
                                                 for (const ability of def?.abilities || [])
                                                     if (ability?.id)
-                                                        abilities.push({kind: "ability", from: {r, c}, id: ability.id});
+                                                        abilities.push({kind: "ability", category: "ability", from: {r, c}, id: ability.id});
                                             }
                                         }
                                     const pick = list => list.length ? list[Math.floor(Math.random() * list.length)] : null;
                                     const result = [];
                                     const move = pick(moves);
                                     if (move) result.push(move);
-                                    const source = pick(units);
+                                    const source = pick(psycho ? botUnits : units);
                                     if (source) {
                                         const destinations = [];
                                         for (let r = 0; r < 8; r++)
                                             for (let c = 0; c < 8; c++)
-                                                if ((r !== source.r || c !== source.c) && !isKingLike(state.board[r][c]))
+                                                if ((r !== source.r || c !== source.c) && (!isKingLike(state.board[r][c]) || psycho))
                                                     destinations.push({r, c});
                                         const target = pick(destinations);
-                                        if (target)
-                                            result.push({kind: "teleport", from: {r: source.r, c: source.c}, to: target});
+                                        if (target) {
+                                            const occupant = state.board[target.r][target.c];
+                                            const category = !occupant ? "teleport" : occupant.color === source.unit.color ? "friendlyCapture" : "enemyCapture";
+                                            result.push({kind: "teleport", category, from: {r: source.r, c: source.c}, to: target});
+                                        }
                                     }
-                                    const destructible = pick(safeUnits);
+                                    const psychoAlly = pick(allySquares);
+                                    const psychoEnemy = pick(enemySquares);
+                                    if (psycho && psychoAlly && botUnits.some(entry => entry.unit.id !== psychoAlly.unit.id)) {
+                                        const attacker = pick(botUnits.filter(entry => entry.unit.id !== psychoAlly.unit.id));
+                                        result.push({kind: "teleport", category: "friendlyCapture", from: {r: attacker.r, c: attacker.c}, to: {r: psychoAlly.r, c: psychoAlly.c}});
+                                    }
+                                    if (psycho && psychoEnemy && botUnits.some(entry => entry.unit.id !== psychoEnemy.unit.id)) {
+                                        const attacker = pick(botUnits.filter(entry => entry.unit.id !== psychoEnemy.unit.id));
+                                        result.push({kind: "teleport", category: "enemyCapture", from: {r: attacker.r, c: attacker.c}, to: {r: psychoEnemy.r, c: psychoEnemy.c}});
+                                    }
+                                    const destructible = pick(psycho ? botUnits : safeUnits);
                                     if (destructible) {
-                                        result.push({kind: "delete", at: {r: destructible.r, c: destructible.c}});
-                                        result.push({kind: "transform", at: {r: destructible.r, c: destructible.c}});
+                                        result.push({kind: "delete", category: "remove", at: {r: destructible.r, c: destructible.c}});
+                                        result.push({kind: "transform", category: "transform", at: {r: destructible.r, c: destructible.c}});
+                                    }
+                                    if (psycho && botUnits.length >= 2) {
+                                        const group = [...botUnits].sort(() => Math.random() - 0.5).slice(0, Math.min(botUnits.length, 2 + Math.floor(Math.random() * 3)));
+                                        result.push({kind: "massDelete", category: "remove", targets: group.map(entry => ({r: entry.r, c: entry.c}))});
                                     }
                                     const types = state.specialEnabled
                                         ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
                                         : ["p", "n", "b", "r", "q", "k"];
-                                    const createSquare = pick(safeSquares);
+                                    const createOptions = psycho
+                                        ? safeSquares.sort((a, b) => {
+                                            const threatDistance = square => Math.min(...enemySquares.map(enemy => Math.max(Math.abs(square.r - enemy.r), Math.abs(square.c - enemy.c))), 8);
+                                            return threatDistance(a) - threatDistance(b);
+                                        }).slice(0, Math.max(1, Math.ceil(safeSquares.length / 4)))
+                                        : safeSquares;
+                                    const createSquare = pick(createOptions);
                                     if (createSquare)
-                                        result.push({kind: "create", at: createSquare, color: Math.random() < 0.5 ? "w" : "b", type: types[Math.floor(Math.random() * types.length)]});
+                                        result.push({kind: "create", category: "spawn", at: createSquare, color: state.chaosAI.botColor, type: types[Math.floor(Math.random() * types.length)]});
                                     const ability = pick(abilities);
                                     if (ability) result.push(ability);
-                                    if (state.chaosAI.kingChaosTurn !== state.turnNo) {
+                                    if (!psycho && state.chaosAI.kingChaosTurn !== state.turnNo) {
                                         state.chaosAI.kingChaosTurn = state.turnNo;
                                         if (Math.random() < 0.12) {
                                             const king = pick(units.filter(entry => isKingLike(entry.unit)));
@@ -6906,19 +6938,19 @@ function buildSpecialShop() {
                                     const player = state.players[state.turn];
                                     const economy = [];
                                     if (player.ap > 0 && economyFeature("labor"))
-                                        economy.push({kind: "economy", action: "job"});
+                                        economy.push({kind: "economy", category: "economy", action: "job"});
                                     if (player.ap > 0 && economyFeature("salary") && player.money >= salaryCost(player))
-                                        economy.push({kind: "economy", action: "salary"});
+                                        economy.push({kind: "economy", category: "economy", action: "salary"});
                                     if (player.ap > 0 && economyFeature("deposits") && player.money >= CFG.depositAmount)
-                                        economy.push({kind: "economy", action: "deposit"});
+                                        economy.push({kind: "economy", category: "economy", action: "deposit"});
                                     if (player.ap > 0 && economyFeature("ventures") && player.money >= CFG.ventureAmount)
-                                        economy.push({kind: "economy", action: "venture"});
+                                        economy.push({kind: "economy", category: "economy", action: "venture"});
                                     if (player.ap > 0 && economyFeature("stocks")) {
                                         for (const [key, stock] of Object.entries(STOCKS)) {
                                             if (player.money >= Math.round(stock.price))
-                                                economy.push({kind: "economy", action: "stockBuy", key});
+                                                economy.push({kind: "economy", category: "economy", action: "stockBuy", key});
                                             if (player.holdings[key] > 0)
-                                                economy.push({kind: "economy", action: "stockSell", key});
+                                                economy.push({kind: "economy", category: "economy", action: "stockSell", key});
                                         }
                                     }
                                     if (player.ap > 0 && economyFeature("property"))
@@ -6926,7 +6958,7 @@ function buildSpecialShop() {
                                             for (let c = 0; c < 8; c++) {
                                                 const key = sqName(r, c), owner = state.properties[key], occupant = state.board[r][c];
                                                 if ((state.visits[key] || 0) > 0 && owner !== state.turn && (!owner || occupant?.color === state.turn) && player.money >= propertyPrice(key))
-                                                    economy.push({kind: "economy", action: "property", square: {r, c}});
+                                                    economy.push({kind: "economy", category: "economy", action: "property", square: {r, c}});
                                             }
                                     const homeSquares = [];
                                     for (let r = 0; r < 8; r++)
@@ -6936,12 +6968,12 @@ function buildSpecialShop() {
                                     if (player.ap > 0 && homeSquares.length) {
                                         const affordable = ["p", "n", "b", "r", "q"].filter(type => player.money >= economyPrice(PIECES[type].price));
                                         if (affordable.length)
-                                            economy.push({kind: "economy", action: "pieceBuy", type: pick(affordable), square: pick(homeSquares)});
+                                            economy.push({kind: "economy", category: "economy", action: "pieceBuy", type: pick(affordable), square: pick(homeSquares)});
                                         if (state.specialEnabled) {
                                             const available = SpecialPieces.list().filter(def => (state.specialStock[def.id] || 0) > 0 && Number(def.buyAP) <= player.ap && player.money >= economyPrice(def.price));
                                             const def = pick(available);
                                             if (def)
-                                                economy.push({kind: "economy", action: "specialBuy", id: def.id, square: pick(homeSquares)});
+                                                economy.push({kind: "economy", category: "economy", action: "specialBuy", id: def.id, square: pick(homeSquares)});
                                         }
                                     }
                                     if (player.ap > 0 && economyFeature("facilities") && homeSquares.length)
@@ -6949,7 +6981,7 @@ function buildSpecialShop() {
                                             const limit = kind === "launcher" ? state.warfareSettings.launcherLimit : state.warfareSettings.turretLimit;
                                             const price = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, kind));
                                             if (window.WarfareRules.owned(state, state.turn, kind).length < limit && player.money >= price)
-                                                economy.push({kind: "economy", action: "facilityBuy", facility: kind, square: pick(homeSquares)});
+                                                economy.push({kind: "economy", category: "economy", action: "facilityBuy", facility: kind, square: pick(homeSquares)});
                                         }
                                     for (let i = 0; i < 3 && economy.length; i++)
                                         result.push(economy.splice(Math.floor(Math.random() * economy.length), 1)[0]);
@@ -6957,6 +6989,7 @@ function buildSpecialShop() {
                                 }
 
                                 function executeChaosAction(action) {
+                                    const psycho = state.chaosAI?.personality === "psycho";
                                     if (action.kind === "economy") {
                                         const previousInternal = state.chaosAIInternal;
                                         state.chaosAIInternal = true;
@@ -7004,7 +7037,7 @@ function buildSpecialShop() {
                                         if (!moving)
                                             return false;
                                         const captured = state.board[to.r]?.[to.c];
-                                        if (isKingLike(captured))
+                                        if (isKingLike(captured) && !psycho)
                                             return false;
                                         state.board[to.r][to.c] = {...moving, moved: true};
                                         state.board[from.r][from.c] = null;
@@ -7012,16 +7045,27 @@ function buildSpecialShop() {
                                         log(`${label}: ${sqName(from.r, from.c)} → ${sqName(to.r, to.c)}${captured ? ` × ${pieceName(captured)}` : ""}`, "gold");
                                     } else if (action.kind === "delete") {
                                         const victim = state.board[action.at.r]?.[action.at.c];
-                                        if (!victim || isKingLike(victim)) return false;
+                                        if (!victim || victim.color !== state.chaosAI.botColor || (isKingLike(victim) && !psycho)) return false;
                                         state.board[action.at.r][action.at.c] = null;
                                         label = `${pieceName(victim)} 삭제`;
+                                    } else if (action.kind === "massDelete") {
+                                        let removed = 0;
+                                        for (const target of action.targets) {
+                                            const victim = state.board[target.r]?.[target.c];
+                                            if (!victim || victim.color !== state.chaosAI.botColor || (isKingLike(victim) && !psycho))
+                                                continue;
+                                            state.board[target.r][target.c] = null;
+                                            removed++;
+                                        }
+                                        if (!removed) return false;
+                                        label = `PSYCHO 대량 파괴 · ${removed}개 제거`;
                                     } else if (action.kind === "kingChaos") {
                                         const victim = state.board[action.at.r]?.[action.at.c];
                                         if (!victim || !isKingLike(victim)) return false;
                                         state.board[action.at.r][action.at.c] = null;
                                         label = `${pieceName(victim)} 킹 포획`;
                                     } else if (action.kind === "create") {
-                                        if (isKingLike(state.board[action.at.r]?.[action.at.c])) return false;
+                                        if (isKingLike(state.board[action.at.r]?.[action.at.c]) && !psycho) return false;
                                         const unit = SpecialPieces.get(action.type)
                                             ? {...specialPiece(action.type, action.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
                                             : piece(action.type, action.color);
@@ -7030,7 +7074,7 @@ function buildSpecialShop() {
                                         label = `${pieceName(unit)} 생성${victim ? ` · ${pieceName(victim)} 제거` : ""}`;
                                     } else if (action.kind === "transform") {
                                         const currentUnit = state.board[action.at.r]?.[action.at.c];
-                                        if (!currentUnit || isKingLike(currentUnit)) return false;
+                                        if (!currentUnit || (isKingLike(currentUnit) && !psycho)) return false;
                                         const types = state.specialEnabled
                                             ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
                                             : ["p", "n", "b", "r", "q", "k"];

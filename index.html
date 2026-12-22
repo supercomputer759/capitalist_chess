@@ -52,7 +52,10 @@
                         <div class="chaos-settings-grid">
                             <label>
                                 <span data-i18n="chaos.model">AI 모델(성향)</span>
-                                <select id="chaosPersonality"><option value="crash">💥 CRASH</option></select>
+                                <select id="chaosPersonality">
+                                    <option value="crash">💥 CRASH</option>
+                                    <option value="psycho">☠️ PSYCHO</option>
+                                </select>
                             </label>
                             <label>
                                 <span data-i18n="chaos.playerSide">내 진영</span>
@@ -310,7 +313,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.488</span></h1>
+                        <span>v0.489</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -754,6 +757,7 @@
         <script src="js/warfareVfx.js"></script>
         <script src="js/setupEditor.js"></script>
         <script src="js/chaosAI.js"></script>
+        <script src="js/psycho.js"></script>
         <script src="game.js"></script>
     </body>
 </html>

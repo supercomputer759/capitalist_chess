@@ -3,7 +3,7 @@
   "lobby.singleMode": "싱글플레이",
   "lobby.multiMode": "멀티플레이",
   "lobby.aiMode": "AI와 플레이",
-  "lobby.aiDesc": "예측 불가능한 혼돈 AI와 대전",
+  "lobby.aiDesc": "CRASH 또는 PSYCHO 성향을 골라 대전",
   "chaos.title": "AI 대전 설정",
   "chaos.model": "AI 모델(성향)",
   "chaos.start": "AI 대전 시작",
