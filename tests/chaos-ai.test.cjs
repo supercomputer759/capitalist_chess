@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const ChaosAI = require('../js/chaosAI.js');
 const PSYCHO = require('../js/psycho.js');
+const GAMBLER = require('../js/gambler.js');
 
 function harness(random = () => 0.5) {
     const state = {started: true, gameOver: false, turn: 'b'};
@@ -88,4 +89,32 @@ test('CRASH can still choose any action uniformly and economics keep a separate 
     const candidates = [{category: 'enemyCapture', name: 'enemy'}, {category: 'economy', name: 'job'}];
     assert.equal(ChaosAI.chooseAction(candidates, null, () => 0.9).name, 'job');
     assert.equal(ChaosAI.chooseAction(candidates, PSYCHO, () => 0.14).name, 'job');
+});
+
+test('GAMBLER exposes the requested economic risk weights', () => {
+    assert.deepEqual({...GAMBLER.actionWeights}, {
+        piecePurchase: 20,
+        stockInvestment: 15,
+        propertyInvestment: 10,
+        allIn: 15,
+        loan: 15,
+        pieceSale: 5,
+        auctionBid: 10,
+        move: 5,
+        ability: 5
+    });
+    assert.equal(Object.values(GAMBLER.actionWeights).reduce((sum, weight) => sum + weight, 0), 100);
+    assert.equal(GAMBLER.turn.minActions, 0);
+    assert.equal(GAMBLER.turn.maxActions, 12);
+    assert.equal(GAMBLER.personality.avoidBankruptcy, false);
+});
+
+test('GAMBLER redistributes weight across available action groups', () => {
+    const candidates = [
+        {category: 'stockInvestment', name: 'stock'},
+        {category: 'move', name: 'move'},
+        {category: 'ability', name: 'ability'}
+    ];
+    assert.equal(ChaosAI.chooseAction(candidates, GAMBLER, () => 0.49).name, 'stock');
+    assert.equal(ChaosAI.chooseAction(candidates, GAMBLER, () => 0.96).name, 'ability');
 });

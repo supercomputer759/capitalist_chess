@@ -1589,7 +1589,7 @@ function setupLobby() {
             const minDelay = Math.round(lobbyNumber("chaosMinDelay", 300, 0, 10000));
             state.chaosAI = {
                 enabled: true,
-                personality: document.getElementById("chaosPersonality")?.value === "psycho" ? "psycho" : "crash",
+                personality: ["psycho", "gambler"].includes(document.getElementById("chaosPersonality")?.value) ? document.getElementById("chaosPersonality").value : "crash",
                 playerColor,
                 botColor: enemyColor(playerColor),
                 minActions: Math.min(maxActions, Math.round(lobbyNumber("chaosMinActions", 0, 0, 12))),
@@ -6832,7 +6832,7 @@ function buildSpecialShop() {
                                     window.ChaosAI?.start({
                                         state,
                                         config,
-                                        personality: config.personality === "psycho" ? window.PSYCHO : null,
+                                        personality: config.personality === "psycho" ? window.PSYCHO : config.personality === "gambler" ? window.GAMBLER : null,
                                         getCandidates: chaosCandidates,
                                         execute: executeChaosAction,
                                         endTurn: () => {
@@ -6847,6 +6847,7 @@ function buildSpecialShop() {
 
                                 function chaosCandidates() {
                                     const psycho = state.chaosAI?.personality === "psycho";
+                                    const gambler = state.chaosAI?.personality === "gambler";
                                     const moves = [], units = [], botUnits = [], safeUnits = [], abilities = [], safeSquares = [], enemySquares = [], allySquares = [];
                                     for (let r = 0; r < 8; r++)
                                         for (let c = 0; c < 8; c++) {
@@ -6868,7 +6869,7 @@ function buildSpecialShop() {
                                             if (unit.color === state.chaosAI?.botColor)
                                                 for (const target of legalMovesFor(r, c))
                                                     if (!isKingLike(state.board[target.r]?.[target.c]) || psycho)
-                                                        moves.push({kind: "move", category: state.board[target.r]?.[target.c] ? "enemyCapture" : "move", from: {r, c}, to: target});
+                                                        moves.push({kind: "move", category: gambler ? "move" : state.board[target.r]?.[target.c] ? "enemyCapture" : "move", from: {r, c}, to: target});
                                             if (unit.specialId && unit.color === state.chaosAI?.botColor && !isKingLike(unit) && operationalSpecialAt(r, c, unit)) {
                                                 const def = specialDef(unit.specialId);
                                                 for (const ability of def?.abilities || [])
@@ -6937,20 +6938,36 @@ function buildSpecialShop() {
                                     }
                                     const player = state.players[state.turn];
                                     const economy = [];
-                                    if (player.ap > 0 && economyFeature("labor"))
-                                        economy.push({kind: "economy", category: "economy", action: "job"});
-                                    if (player.ap > 0 && economyFeature("salary") && player.money >= salaryCost(player))
-                                        economy.push({kind: "economy", category: "economy", action: "salary"});
+                                    const addEconomy = (action, category) => economy.push({
+                                        kind: "economy",
+                                        category: gambler ? category : "economy",
+                                        ...action
+                                    });
+                                    if (!gambler && player.ap > 0 && economyFeature("labor"))
+                                        addEconomy({action: "job"}, "economy");
+                                    if (!gambler && player.ap > 0 && economyFeature("salary") && player.money >= salaryCost(player))
+                                        addEconomy({action: "salary"}, "economy");
                                     if (player.ap > 0 && economyFeature("deposits") && player.money >= CFG.depositAmount)
-                                        economy.push({kind: "economy", category: "economy", action: "deposit"});
+                                        addEconomy({action: "deposit"}, "stockInvestment");
                                     if (player.ap > 0 && economyFeature("ventures") && player.money >= CFG.ventureAmount)
-                                        economy.push({kind: "economy", category: "economy", action: "venture"});
+                                        addEconomy({action: "venture"}, "stockInvestment");
                                     if (player.ap > 0 && economyFeature("stocks")) {
                                         for (const [key, stock] of Object.entries(STOCKS)) {
-                                            if (player.money >= Math.round(stock.price))
-                                                economy.push({kind: "economy", category: "economy", action: "stockBuy", key});
+                                            const unitPrice = Math.max(1, Math.round(stock.price));
+                                            const creditLimit = hasCreditLine()
+                                                ? Math.max(0, Number(creditTerms(state.turn).creditLimit) - Number(player.creditDebt || 0) - Number(player.pendingInterest || 0))
+                                                : 0;
+                                            const maxShares = Math.min(99, Math.floor((player.money + creditLimit) / unitPrice));
+                                            if (maxShares > 0) {
+                                                const quantity = gambler ? 1 + Math.floor(Math.random() * maxShares) : 1;
+                                                addEconomy({action: "stockBuy", key, quantity}, "stockInvestment");
+                                                if (gambler && creditLimit > 0 && unitPrice * maxShares > player.money)
+                                                    addEconomy({action: "stockBuy", key, quantity: maxShares, financed: true}, "loan");
+                                                if (gambler && player.money >= unitPrice)
+                                                    addEconomy({action: "stockBuy", key, quantity: Math.min(99, Math.floor(player.money / unitPrice)), allIn: true}, "allIn");
+                                            }
                                             if (player.holdings[key] > 0)
-                                                economy.push({kind: "economy", category: "economy", action: "stockSell", key});
+                                                addEconomy({action: "stockSell", key}, "stockInvestment");
                                         }
                                     }
                                     if (player.ap > 0 && economyFeature("property"))
@@ -6958,7 +6975,7 @@ function buildSpecialShop() {
                                             for (let c = 0; c < 8; c++) {
                                                 const key = sqName(r, c), owner = state.properties[key], occupant = state.board[r][c];
                                                 if ((state.visits[key] || 0) > 0 && owner !== state.turn && (!owner || occupant?.color === state.turn) && player.money >= propertyPrice(key))
-                                                    economy.push({kind: "economy", category: "economy", action: "property", square: {r, c}});
+                                                    addEconomy({action: "property", square: {r, c}}, "propertyInvestment");
                                             }
                                     const homeSquares = [];
                                     for (let r = 0; r < 8; r++)
@@ -6966,25 +6983,56 @@ function buildSpecialShop() {
                                             if (homeZone(state.turn, r) && !state.board[r][c] && !window.WarfareRules.facilityAt(state, r, c))
                                                 homeSquares.push({r, c});
                                     if (player.ap > 0 && homeSquares.length) {
-                                        const affordable = ["p", "n", "b", "r", "q"].filter(type => player.money >= economyPrice(PIECES[type].price));
-                                        if (affordable.length)
-                                            economy.push({kind: "economy", category: "economy", action: "pieceBuy", type: pick(affordable), square: pick(homeSquares)});
-                                        if (state.specialEnabled) {
-                                            const available = SpecialPieces.list().filter(def => (state.specialStock[def.id] || 0) > 0 && Number(def.buyAP) <= player.ap && player.money >= economyPrice(def.price));
-                                            const def = pick(available);
-                                            if (def)
-                                                economy.push({kind: "economy", category: "economy", action: "specialBuy", id: def.id, square: pick(homeSquares)});
+                                        const creditLimit = hasCreditLine()
+                                            ? Math.max(0, Number(creditTerms(state.turn).creditLimit) - Number(player.creditDebt || 0) - Number(player.pendingInterest || 0))
+                                            : 0;
+                                        for (const type of ["p", "n", "b", "r", "q"]) {
+                                            const price = economyPrice(PIECES[type].price);
+                                            if (player.money >= price)
+                                                addEconomy({action: "pieceBuy", type, square: pick(homeSquares)}, "piecePurchase");
+                                            else if (gambler && creditLimit > 0 && player.money + creditLimit >= price)
+                                                addEconomy({action: "pieceBuy", type, square: pick(homeSquares), financed: true}, "loan");
                                         }
+                                        if (state.specialEnabled) {
+                                            for (const def of SpecialPieces.list()) {
+                                                if ((state.specialStock[def.id] || 0) <= 0 || Number(def.buyAP) > player.ap)
+                                                    continue;
+                                                const price = economyPrice(def.price);
+                                                if (player.money >= price)
+                                                    addEconomy({action: "specialBuy", id: def.id, square: pick(homeSquares)}, "piecePurchase");
+                                                else if (gambler && creditLimit > 0 && player.money + creditLimit >= price)
+                                                    addEconomy({action: "specialBuy", id: def.id, square: pick(homeSquares), financed: true}, "loan");
+                                            }
+                                        }
+                                    }
+                                    if (gambler && player.ap > 0) {
+                                        for (const entry of safeUnits)
+                                            economy.push({kind: "economy", category: "pieceSale", action: "pieceSale", square: {r: entry.r, c: entry.c}});
+                                        if (economyFeature("auction"))
+                                            for (const auction of state.auctions || []) {
+                                                if (auction.endsAt <= state.turnNo || auction.seller === state.turn || auction.bidder === state.turn)
+                                                    continue;
+                                                const minimum = window.EconomyRules.minimumBid(auction);
+                                                if (minimum > player.money)
+                                                    continue;
+                                                const multiplier = 2 + Math.floor(Math.random() * 4);
+                                                const amount = Math.min(player.money, Math.max(minimum, Math.round(minimum * multiplier)));
+                                                economy.push({kind: "economy", category: "auctionBid", action: "auctionBid", id: auction.id, amount});
+                                            }
                                     }
                                     if (player.ap > 0 && economyFeature("facilities") && homeSquares.length)
                                         for (const kind of ["launcher", "turret"]) {
                                             const limit = kind === "launcher" ? state.warfareSettings.launcherLimit : state.warfareSettings.turretLimit;
                                             const price = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, kind));
                                             if (window.WarfareRules.owned(state, state.turn, kind).length < limit && player.money >= price)
-                                                economy.push({kind: "economy", category: "economy", action: "facilityBuy", facility: kind, square: pick(homeSquares)});
+                                                addEconomy({action: "facilityBuy", facility: kind, square: pick(homeSquares)}, "piecePurchase");
                                         }
-                                    for (let i = 0; i < 3 && economy.length; i++)
-                                        result.push(economy.splice(Math.floor(Math.random() * economy.length), 1)[0]);
+                                    if (gambler) {
+                                        result.push(...economy);
+                                    } else {
+                                        for (let i = 0; i < 3 && economy.length; i++)
+                                            result.push(economy.splice(Math.floor(Math.random() * economy.length), 1)[0]);
+                                    }
                                     return result;
                                 }
 
@@ -7003,7 +7051,7 @@ function buildSpecialShop() {
                                                 const stockQty = document.getElementById("stockQty");
                                                 const oldStock = stockSelect.value, oldQty = stockQty.value;
                                                 stockSelect.value = action.key;
-                                                stockQty.value = "1";
+                                                stockQty.value = String(action.quantity || 1);
                                                 tradeStock(action.action === "stockBuy");
                                                 stockSelect.value = oldStock;
                                                 stockQty.value = oldQty;
@@ -7019,6 +7067,11 @@ function buildSpecialShop() {
                                             } else if (action.action === "facilityBuy") {
                                                 startFacilityPurchase(action.facility);
                                                 if (state.mode === "facility-buy") clickSquare(action.square.r, action.square.c);
+                                            } else if (action.action === "pieceSale") {
+                                                state.selected = action.square;
+                                                sellSelectedPiece();
+                                            } else if (action.action === "auctionBid") {
+                                                handleEconomyExpansion(state.turn, {op: "bid", id: action.id, amount: action.amount});
                                             } else {
                                                 return false;
                                             }
