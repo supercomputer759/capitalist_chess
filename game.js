@@ -3301,49 +3301,21 @@ function buildSpecialShop() {
         return true;
     }
     function renderTradePanel() {
-        const panel = document.getElementById("tradeOffersList");
-        if (!panel) return;
         const actor = multiplayerColorForRole() || state.turn;
-        const opponent = enemyColor(actor);
-        const canOffer = state.started && !state.gameOver && state.turn === actor && canControlCurrentTurn() && current().ap >= 1;
-        const fill = (id, options) => {
-            const select = document.getElementById(id);
-            if (!select) return;
-            const old = new Set([...select.selectedOptions].map(option => option.value));
-            select.innerHTML = options.map(item => `<option value="${item.id}" ${old.has(String(item.id)) ? "selected" : ""}>${item.label}</option>`).join("");
-        };
-        fill("tradeGivePieces", tradePieceOptions(actor));
-        fill("tradeReceivePieces", tradePieceOptions(opponent));
         const dispatchTrade = action => {
             const role = multiplayerRole();
             if (role === "spectator") return rejectRemoteTurn();
             if (role === "guest") return window.multiplayer.sendAction({type: "trade", ...action});
             return handleTradeAction(multiplayerColorForRole() || state.turn, action);
         };
-        const send = document.getElementById("sendTradeOffer");
-        if (send) {
-            send.disabled = !canOffer;
-            send.onclick = () => dispatchTrade({
-                op: "offer",
-                giveCash: document.getElementById("tradeGiveCash")?.value,
-                receiveCash: document.getElementById("tradeReceiveCash")?.value,
-                givePieces: [...(document.getElementById("tradeGivePieces")?.selectedOptions || [])].map(option => option.value),
-                receivePieces: [...(document.getElementById("tradeReceivePieces")?.selectedOptions || [])].map(option => option.value)
-            });
-        }
-        const offers = state.tradeOffers.filter(offer => offer.expiresAt > Date.now());
-        panel.innerHTML = offers.length ? offers.map(offer => {
-            const incoming = offer.to === actor;
-            const describe = (color, cash, ids) => `${cash ? `$${fmt(cash)}` : ""}${ids.length ? `${cash ? " + " : ""}${ids.map(id => findTradePiece(id, color)?.unit).filter(Boolean).map(unit => pieceName(unit, color)).join(", ")}` : ""}` || langText("trade.nothing", "없음");
-            const body = incoming
-                ? `${sideName(offer.from)}: ${describe(offer.from, offer.giveCash, offer.givePieces)} → ${describe(offer.to, offer.receiveCash, offer.receivePieces)}`
-                : `${langText("trade.youOffer", "내 제안")}: ${describe(offer.from, offer.giveCash, offer.givePieces)} → ${describe(offer.to, offer.receiveCash, offer.receivePieces)}`;
-            const actions = incoming
-                ? `<button type="button" data-trade-action="accept" data-id="${offer.id}">${langText("trade.accept", "수락")}</button><button type="button" data-trade-action="reject" data-id="${offer.id}">${langText("trade.reject", "거절")}</button>`
-                : offer.from === actor ? `<button type="button" data-trade-action="cancel" data-id="${offer.id}">${langText("trade.cancel", "취소")}</button>` : "";
-            return `<article class="trade-offer"><span>${body}</span><small>${Math.max(0, Math.ceil((offer.expiresAt - Date.now()) / 1000))}s</small><div>${actions}</div></article>`;
-        }).join("") : `<p class="hint">${langText("trade.emptyList", "진행 중인 거래 제안이 없어.")}</p>`;
-        panel.querySelectorAll("[data-trade-action]").forEach(button => button.addEventListener("click", () => dispatchTrade({op: button.dataset.tradeAction, id: Number(button.dataset.id)})));
+        window.TradeUI.render({
+            state, actor, opponent: enemyColor(actor), sideName, fmt,
+            canCompose: canControlCurrentTurn(),
+            canOffer: canControlCurrentTurn() && current().ap >= 1,
+            canRespond: state.started && !state.gameOver && !state.warfareResolving && multiplayerRole() !== "spectator",
+            options: color => tradePieceOptions(color, actor),
+            dispatch: dispatchTrade
+        });
     }
 
     function bindControls() {
@@ -4387,12 +4359,17 @@ function buildSpecialShop() {
         return false;
     }
     window.handleWarfareAction = handleWarfareAction;
-    function tradePieceOptions(color) {
+    function tradePieceOptions(color, viewer = color) {
         const options = [];
         for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
             const unit = state.board[r][c];
             if (!unit || unit.color !== color || isKingLike(unit)) continue;
-            options.push({id: String(unit.id), label: `${sqName(r, c)} · ${pieceName(unit, color)}`});
+            options.push({
+                id: String(unit.id),
+                name: pieceName(unit, viewer),
+                square: sqName(r, c),
+                visual: unit.specialId ? pieceVisual(unit) : `<img src="${IMG_FALLBACK[unit.color + unit.type]}" alt="" draggable="false">`
+            });
         }
         return options;
     }

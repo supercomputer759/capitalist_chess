@@ -285,7 +285,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.483</span></h1>
+                        <span>v0.484</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -498,13 +498,28 @@
                     </details>
                     <details class="panel expansion-panel" id="tradePanel">
                         <summary data-i18n="trade.title">거래 제안</summary>
+                        <p class="trade-intro" data-i18n="trade.selectionHint">기물을 눌러 교환 목록에 추가하세요. 여러 기물을 선택할 수 있습니다.</p>
                         <div class="trade-compose">
-                            <label><span data-i18n="trade.giveCash">내가 주는 현금</span><input id="tradeGiveCash" type="number" min="0" step="50" value="0"></label>
-                            <label><span data-i18n="trade.receiveCash">받을 현금</span><input id="tradeReceiveCash" type="number" min="0" step="50" value="0"></label>
-                            <label><span data-i18n="trade.givePieces">내 기물</span><select id="tradeGivePieces" multiple size="4"></select></label>
-                            <label><span data-i18n="trade.receivePieces">상대 기물</span><select id="tradeReceivePieces" multiple size="4"></select></label>
-                            <button id="sendTradeOffer" type="button" data-i18n="trade.send">제안 보내기 · 1 AP</button>
+                            <section class="trade-side trade-side-give">
+                                <div class="trade-side-head"><b data-i18n="trade.giveSide">내가 줄 것</b><span id="tradeGiveSide" class="trade-side-color"></span></div>
+                                <label class="trade-cash-label" for="tradeGiveCash" data-i18n="trade.giveCash">내가 주는 현금</label>
+                                <div class="trade-cash-field"><span aria-hidden="true">$</span><input id="tradeGiveCash" type="number" min="0" step="1" inputmode="numeric" value="0"></div>
+                                <div class="trade-picker-head"><b data-i18n="trade.givePieces">내 기물</b><span id="tradeGiveCount" class="trade-count"></span></div>
+                                <div id="tradeGivePieces" class="trade-piece-picker" role="group" data-i18n-aria="trade.givePieces" aria-label="내 기물"></div>
+                            </section>
+                            <span class="trade-exchange-mark" aria-hidden="true">⇄</span>
+                            <section class="trade-side trade-side-receive">
+                                <div class="trade-side-head"><b data-i18n="trade.receiveSide">내가 받을 것</b><span id="tradeReceiveSide" class="trade-side-color"></span></div>
+                                <label class="trade-cash-label" for="tradeReceiveCash" data-i18n="trade.receiveCash">받을 현금</label>
+                                <div class="trade-cash-field"><span aria-hidden="true">$</span><input id="tradeReceiveCash" type="number" min="0" step="1" inputmode="numeric" value="0"></div>
+                                <div class="trade-picker-head"><b data-i18n="trade.receivePieces">상대 기물</b><span id="tradeReceiveCount" class="trade-count"></span></div>
+                                <div id="tradeReceivePieces" class="trade-piece-picker" role="group" data-i18n-aria="trade.receivePieces" aria-label="상대 기물"></div>
+                            </section>
                         </div>
+                        <div class="trade-draft-summary" id="tradeDraftSummary" aria-live="polite"></div>
+                        <p class="trade-draft-status" id="tradeDraftStatus"></p>
+                        <div class="trade-compose-actions"><button id="tradeClearDraft" type="button" class="ghost" data-i18n="trade.clearDraft">초기화</button><button id="sendTradeOffer" type="button" class="primary" data-i18n="trade.send">제안 보내기 · 1 AP</button></div>
+                        <p class="trade-expiry-hint" data-i18n="trade.expiryHint">제안은 60초 동안 유효하며, 수락하면 교환됩니다.</p>
                         <div id="tradeOffersList"></div>
                     </details>
                     <section class="panel economy-panel">
@@ -710,6 +725,7 @@
         <script src="js/warfareRules.js"></script>
         <script src="js/economyExpansion.js"></script>
         <script src="js/economyExpansionUI.js"></script>
+        <script src="js/tradeUI.js"></script>
         <script src="js/warfareVfx.js"></script>
         <script src="js/setupEditor.js"></script>
         <script src="game.js"></script>
