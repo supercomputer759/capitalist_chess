@@ -8020,7 +8020,7 @@ function buildSpecialShop() {
                                         .filter(Boolean)
                                         .join(" ");
                                 }
-                                function evaluationPreviewAllowed() {
+                                function evaluationVisibleToViewer() {
                                     const mode = state.lobbySettings?.lobbyEvalPreview || "spectators";
                                     return mode === "everyone" || (mode === "spectators" && multiplayerRole() === "spectator");
                                 }
@@ -8068,7 +8068,7 @@ function buildSpecialShop() {
                                     const previewMove = document.getElementById("positionEvalPreviewMove");
                                     const previewBoard = document.getElementById("positionEvalPreviewBoard");
                                     const position = evaluationPreviewPosition(evaluation, line);
-                                    if (!preview || !previewMove || !previewBoard || !evaluationPreviewAllowed() || !position) {
+                                    if (!preview || !previewMove || !previewBoard || !evaluationVisibleToViewer() || !position) {
                                         hideEvaluationPreview();
                                         return;
                                     }
@@ -8115,8 +8115,16 @@ function buildSpecialShop() {
                                     if (!panel || !summary || !depth || !list)
                                         return;
                                     hideEvaluationPreview();
-                                    panel.hidden = !state.started;
+                                    const visible = state.started &&
+                                        state.lobbySettings?.lobbyStockfish !== false &&
+                                        evaluationVisibleToViewer();
+                                    panel.hidden = !visible;
                                     list.replaceChildren();
+                                    if (!visible) {
+                                        summary.textContent = "";
+                                        depth.textContent = "";
+                                        return;
+                                    }
                                     const evaluation = state.positionEval;
                                     if (!evaluation || evaluation.status !== "rated") {
                                         summary.textContent = langText("evaluation.unrated", "미평가");
