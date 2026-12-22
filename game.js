@@ -811,7 +811,8 @@ function multiplayerOwnsColor(color) {
 }
 function canControlCurrentTurn() {
     return state.started && !state.gameOver && !state.warfareResolving && multiplayerRole() !== "spectator" &&
-        multiplayerOwnsColor(state.turn) && !(state.chaosAI?.enabled && state.turn === state.chaosAI.botColor);
+        (multiplayerOwnsColor(state.turn) || Boolean(state.chaosAIInternal && state.chaosAI?.enabled && state.turn === state.chaosAI.botColor)) &&
+        !(state.chaosAI?.enabled && state.turn === state.chaosAI.botColor && !state.chaosAIInternal);
 }
 function multiplayerOwnsSquare(square) {
     return Boolean(square && multiplayerOwnsColor(
@@ -3543,7 +3544,7 @@ function buildSpecialShop() {
     function clickSquare(r, c) {
         if (state.gameOver || state.warfareResolving)
             return;
-        if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor)
+        if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor && !state.chaosAIInternal)
             return;
         if (
             state.mode &&
@@ -6902,10 +6903,98 @@ function buildSpecialShop() {
                                                 result.push({kind: "kingChaos", at: {r: king.r, c: king.c}});
                                         }
                                     }
+                                    const player = state.players[state.turn];
+                                    const economy = [];
+                                    if (player.ap > 0 && economyFeature("labor"))
+                                        economy.push({kind: "economy", action: "job"});
+                                    if (player.ap > 0 && economyFeature("salary") && player.money >= salaryCost(player))
+                                        economy.push({kind: "economy", action: "salary"});
+                                    if (player.ap > 0 && economyFeature("deposits") && player.money >= CFG.depositAmount)
+                                        economy.push({kind: "economy", action: "deposit"});
+                                    if (player.ap > 0 && economyFeature("ventures") && player.money >= CFG.ventureAmount)
+                                        economy.push({kind: "economy", action: "venture"});
+                                    if (player.ap > 0 && economyFeature("stocks")) {
+                                        for (const [key, stock] of Object.entries(STOCKS)) {
+                                            if (player.money >= Math.round(stock.price))
+                                                economy.push({kind: "economy", action: "stockBuy", key});
+                                            if (player.holdings[key] > 0)
+                                                economy.push({kind: "economy", action: "stockSell", key});
+                                        }
+                                    }
+                                    if (player.ap > 0 && economyFeature("property"))
+                                        for (let r = 0; r < 8; r++)
+                                            for (let c = 0; c < 8; c++) {
+                                                const key = sqName(r, c), owner = state.properties[key], occupant = state.board[r][c];
+                                                if ((state.visits[key] || 0) > 0 && owner !== state.turn && (!owner || occupant?.color === state.turn) && player.money >= propertyPrice(key))
+                                                    economy.push({kind: "economy", action: "property", square: {r, c}});
+                                            }
+                                    const homeSquares = [];
+                                    for (let r = 0; r < 8; r++)
+                                        for (let c = 0; c < 8; c++)
+                                            if (homeZone(state.turn, r) && !state.board[r][c] && !window.WarfareRules.facilityAt(state, r, c))
+                                                homeSquares.push({r, c});
+                                    if (player.ap > 0 && homeSquares.length) {
+                                        const affordable = ["p", "n", "b", "r", "q"].filter(type => player.money >= economyPrice(PIECES[type].price));
+                                        if (affordable.length)
+                                            economy.push({kind: "economy", action: "pieceBuy", type: pick(affordable), square: pick(homeSquares)});
+                                        if (state.specialEnabled) {
+                                            const available = SpecialPieces.list().filter(def => (state.specialStock[def.id] || 0) > 0 && Number(def.buyAP) <= player.ap && player.money >= economyPrice(def.price));
+                                            const def = pick(available);
+                                            if (def)
+                                                economy.push({kind: "economy", action: "specialBuy", id: def.id, square: pick(homeSquares)});
+                                        }
+                                    }
+                                    if (player.ap > 0 && economyFeature("facilities") && homeSquares.length)
+                                        for (const kind of ["launcher", "turret"]) {
+                                            const limit = kind === "launcher" ? state.warfareSettings.launcherLimit : state.warfareSettings.turretLimit;
+                                            const price = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, kind));
+                                            if (window.WarfareRules.owned(state, state.turn, kind).length < limit && player.money >= price)
+                                                economy.push({kind: "economy", action: "facilityBuy", facility: kind, square: pick(homeSquares)});
+                                        }
+                                    for (let i = 0; i < 3 && economy.length; i++)
+                                        result.push(economy.splice(Math.floor(Math.random() * economy.length), 1)[0]);
                                     return result;
                                 }
 
                                 function executeChaosAction(action) {
+                                    if (action.kind === "economy") {
+                                        const previousInternal = state.chaosAIInternal;
+                                        state.chaosAIInternal = true;
+                                        try {
+                                            if (action.action === "job") doJob();
+                                            else if (action.action === "salary") raiseSalary();
+                                            else if (action.action === "deposit") makeDeposit();
+                                            else if (action.action === "venture") makeVenture();
+                                            else if (action.action === "stockBuy" || action.action === "stockSell") {
+                                                const stockSelect = document.getElementById("stockSelect");
+                                                const stockQty = document.getElementById("stockQty");
+                                                const oldStock = stockSelect.value, oldQty = stockQty.value;
+                                                stockSelect.value = action.key;
+                                                stockQty.value = "1";
+                                                tradeStock(action.action === "stockBuy");
+                                                stockSelect.value = oldStock;
+                                                stockQty.value = oldQty;
+                                            } else if (action.action === "property") {
+                                                state.selected = action.square;
+                                                buyProperty();
+                                            } else if (action.action === "pieceBuy") {
+                                                startPurchase(action.type);
+                                                if (state.mode === "buy") clickSquare(action.square.r, action.square.c);
+                                            } else if (action.action === "specialBuy") {
+                                                startSpecialPurchase(action.id);
+                                                if (state.mode === "special-buy") clickSquare(action.square.r, action.square.c);
+                                            } else if (action.action === "facilityBuy") {
+                                                startFacilityPurchase(action.facility);
+                                                if (state.mode === "facility-buy") clickSquare(action.square.r, action.square.c);
+                                            } else {
+                                                return false;
+                                            }
+                                        } finally {
+                                            state.chaosAIInternal = previousInternal || false;
+                                        }
+                                        render();
+                                        return true;
+                                    }
                                     const countKings = color => state.board.flat().filter(unit => unit?.color === color && isKingLike(unit)).length;
                                     const before = {w: countKings("w"), b: countKings("b")};
                                     let label = "혼돈 행동";
