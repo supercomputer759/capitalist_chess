@@ -3769,6 +3769,22 @@ footer {
     height: 18px;
     object-fit: contain;
 }
+.district-tile-info:empty { display: none; }
+.district-tile-info { margin-top: 8px; }
+.district-summary, .takeover-request { padding: 9px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.takeover-request { display: grid; gap: 7px; border-color: var(--gold); }
+.takeover-offer { display: grid; gap: 4px; }
+.district-center-mark { position: absolute; left: 4%; top: 3%; color: #dcae39; font-size: clamp(9px, 1.2vw, 16px); text-shadow: 0 1px 2px #222; pointer-events: none; z-index: 3; }
+#gameOverModal .modal-card { width: min(840px, 94vw); max-height: 90dvh; overflow-y: auto; }
+.economic-report { margin: 16px 0; text-align: left; }
+.economic-report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.economic-report-grid section { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.economic-report-grid h4 { margin: 0 0 5px; }
+.economic-report-title { color: var(--gold); }
+.economic-report-grid dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; font-size: 12px; }
+.economic-report-grid dt { overflow-wrap: anywhere; }
+.economic-report-grid dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 540px) { .economic-report-grid { grid-template-columns: 1fr; } }
 .warfare-settings { margin-top: 10px; }
 .warfare-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; margin-top: 10px; }
 .warfare-panel .warfare-facility { display: grid; gap: 6px; padding: 9px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: #f7f4ec; }

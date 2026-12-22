@@ -18,6 +18,9 @@ function env() {
                     nodes.set(id, {
                         value: '',
                         textContent: '',
+                        replaceChildren() {},
+                        appendChild() {},
+                        addEventListener() {},
                         matches: () => true,
                         classList: {
                             add() {},
@@ -28,7 +31,8 @@ function env() {
                 return nodes.get(id);
             },
             querySelector: () => null,
-            querySelectorAll: () => []
+            querySelectorAll: () => [],
+            createElement: () => ({textContent: '', appendChild() {}, addEventListener() {}, setAttribute() {}})
         };
     const window = {
         dispatchEvent() {},
@@ -78,7 +82,7 @@ function env() {
     };
     vm.createContext(sandbox);
     for (
-        const p of['js/movementHandlers.js', 'js/abilityHandlers.js', 'js/stockfishPositionAdapter.js']
+        const p of['js/movementHandlers.js', 'js/abilityHandlers.js', 'js/stockfishPositionAdapter.js', 'js/economyExpansion.js', 'js/economyExpansionUI.js']
     ) 
         vm.runInContext(read(p), sandbox);
     sandbox.runAbility = window.runAbility;

@@ -218,6 +218,7 @@ const state = {
     auctionSerial: 0,
     tradeOffers: [],
     tradeSerial: 0,
+    economicExpansion: null,
     facilities: [],
     facilitySerial: 0,
     warfareSettings: window.WarfareRules.normalizeSettings(),
@@ -476,6 +477,7 @@ function serializeGameState() {
         auctionSerial: state.auctionSerial,
         tradeOffers: state.tradeOffers,
         tradeSerial: state.tradeSerial,
+        economicExpansion: state.economicExpansion,
         lobbySettings: state.lobbySettings,
         revision: state.engineRevision,
         board: state.board,
@@ -611,6 +613,7 @@ function applyGameState(snapshot) {
         applyEconomySettings(snapshot.economySettings);
     state.warfareSettings = window.WarfareRules.normalizeSettings(snapshot.warfareSettings);
     state.facilities = Array.isArray(snapshot.facilities) ? snapshot.facilities : [];
+    state.economicExpansion = snapshot.economicExpansion || null;
     state.facilitySerial = Number(snapshot.facilitySerial) || state.facilities.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
     state.orbitalCannons = {
         w: {disabled: Boolean(snapshot.orbitalCannons?.w?.disabled)},
@@ -1004,7 +1007,11 @@ window.handleMultiplayerAction = function (action) {
         "stockBuy",
         "stockSell"
     ].includes(action.type)) {
-        if (action.selected && state.board[action.selected.r]?.[action.selected.c]?.color !== remoteColor)
+        if (action.selected && (!Number.isInteger(action.selected.r) || !Number.isInteger(action.selected.c) || !inBounds(action.selected.r, action.selected.c)))
+            return;
+        if (action.type === "buyProperty" && !action.selected)
+            return;
+        if (action.selected && action.type !== "buyProperty" && state.board[action.selected.r]?.[action.selected.c]?.color !== remoteColor)
             return;
         if (action.selected) {
             state.selected = action.selected;
@@ -1022,7 +1029,7 @@ window.handleMultiplayerAction = function (action) {
         if (action.type === "promote")
             return instantPromote();
         if (action.type === "buyProperty")
-            return buyProperty();
+            return buyProperty(true);
         if (action.type === "sellPiece")
             return sellSelectedPiece();
         if (action.type === "stockBuy" || action.type === "stockSell") {
@@ -1434,6 +1441,7 @@ function setupLobby() {
         state.positionEval = null;
         state.visits = {};
         state.properties = {};
+        state.economicExpansion = null;
         state.auctions = [];
         state.auctionSerial = 0;
         state.facilities = [];
@@ -1839,7 +1847,7 @@ async function init() {
             pieceName,
             sideName,
             money: fmt,
-            tax: countTax,
+            tax: color => countTax(color) + window.EconomicExpansion.upkeep(state, color),
             bankruptcy: CFG.bankruptcy
         });
     document
@@ -3269,6 +3277,29 @@ function buildSpecialShop() {
             runWarfareUiAction(action);
         }));
     }
+    function economicExpansionHost() {
+        return {
+            state, fmt, stocks: STOCKS, sideName, facilityName: warfareFacilityName,
+            isKing: isKingLike, canAct: canControlCurrentTurn,
+            actor: () => multiplayerColorForRole() || state.turn,
+            send: runWarfareUiAction,
+            propertyClaimPrice: key => Math.ceil(propertyPrice(key) * 1.25),
+            claimProperty: key => {
+                if (!canControlCurrentTurn()) return rejectRemoteTurn();
+                const r = 8 - Number(key[1]), c = FILES.indexOf(key[0]);
+                state.selected = {r, c};
+                runMultiplayerAction("buyProperty", buyProperty, () => ({selected: {r, c}}))();
+            }
+        };
+    }
+    function announceTakeover(result) {
+        if (!result) return false;
+        const text = window.EconomicExpansionUI.t(result.error || result.status || "offered");
+        log(text, result.error ? "bad" : "gold");
+        if (result.error) return false;
+        addNews({companyId: "market", newsKey: `capital.${result.status || "offered"}`, text});
+        return true;
+    }
     function renderTradePanel() {
         const panel = document.getElementById("tradeOffersList");
         if (!panel) return;
@@ -3806,6 +3837,7 @@ function buildSpecialShop() {
                 });
             }
         current().money -= CFG.orbitalStrike.price;
+        window.EconomicExpansion.record(state, state.turn, "missiles", CFG.orbitalStrike.price);
         current().ap -= CFG.orbitalStrike.apCost;
         for (const cell of affectedSquares) {
             const facility = window.WarfareRules.facilityAt(state, cell.r, cell.c);
@@ -4113,6 +4145,7 @@ function buildSpecialShop() {
             return false;
         if (!result)
             return log(langText("warfare.loadFailed", "장전할 수 없어. AP·자금·발사대 용량을 확인해."), "bad");
+        window.EconomicExpansion.record(state, color, "missiles", economyPrice(result.price));
         log(langText("log.piecePlaced", "발사대에 {piece} {count}발 장전 · -{price} / 1 AP", {
             piece: warfareMissileName(type), count: result.amount, price: fmt(economyPrice(result.price))
         }), "gold");
@@ -4157,6 +4190,7 @@ function buildSpecialShop() {
                 if (facility.color !== pending.color) {
                     const reward = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facility.kind));
                     state.players[pending.color].money += reward;
+                    window.EconomicExpansion.record(state, pending.color, "capture", reward);
                     log(langText("warfare.facilityReward", "Facility destruction reward +{amount}.", {amount: fmt(reward)}), "good");
                 }
                 log(langText("warfare.facilityDestroyed", "The {facility} at {square} was destroyed.", {square: sqName(outcome.target.r, outcome.target.c), facility: warfareFacilityName(facility.kind)}), "gold");
@@ -4227,6 +4261,7 @@ function buildSpecialShop() {
                 {r: launcher.r, c: launcher.c},
                 defenseSession
             );
+            window.EconomicExpansion.record(state, enemyColor(color), "missiles", defense.defenses.reduce((sum, item) => sum + (item.cost || 0), 0));
             const interceptedBy = defense.defenses.find(item => item.intercepted);
             const interceptPoint = interceptedBy?.interceptPoint;
             const distance = Math.max(Math.abs(target.r - launcher.r), Math.abs(target.c - launcher.c), 1);
@@ -4334,6 +4369,14 @@ function buildSpecialShop() {
         if (action.op === "launch") return launchMissiles(color, action.id, action.targets);
         if (action.op === "orbitalBreaker") return launchOrbitalBreaker(color, action.id);
         if (action.op === "orbitalRepair") return repairOrbitalCannon(color);
+        if (action.op === "takeoverOffer" || action.op === "takeoverRespond") {
+            const result = action.op === "takeoverOffer"
+                ? window.EconomicExpansion.offer(state, color, Number(action.id), isKingLike)
+                : window.EconomicExpansion.respond(state, color, Number(action.id), action.defend === true, isKingLike);
+            const applied = announceTakeover(result);
+            render();
+            return applied;
+        }
         if (action.op === "toggleDefense") {
             const facility = state.facilities.find(item => item.id === Number(action.id) && item.color === color);
             if (!facility) return false;
@@ -5571,6 +5614,7 @@ function buildSpecialShop() {
             if (facilityCaptured && facilityCaptured.color !== moving.color) {
                 const reward = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facilityCaptured.kind));
                 current().money += reward;
+                window.EconomicExpansion.record(state, state.turn, "capture", reward);
                 log(langText("warfare.facilityReward", "시설 파괴 보상 +{amount}.", {amount: fmt(reward)}), "good");
             }
             payMoveIncome(moveEffects, moving);
@@ -5732,6 +5776,9 @@ function buildSpecialShop() {
                 }
             }
             pl.money += reward;
+            window.EconomicExpansion.record(state, state.turn, "capture", reward);
+            if (!rangedCapture && state.board[tr][tc]?.id === moving.id)
+                visitSquare(tr, tc, state.turn);
             const capturedName = pieceName(captured, state.turn);
             log(langText("log.captured", "{v0} 포획! +{v1}", {
                 v0: capturedName,
@@ -5815,6 +5862,7 @@ function buildSpecialShop() {
         if (facilityCaptured && facilityCaptured.color !== moving.color) {
             const reward = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, facilityCaptured.kind));
             current().money += reward;
+            window.EconomicExpansion.record(state, state.turn, "capture", reward);
             log(langText("warfare.facilityReward", "시설 파괴 보상 +{amount}.", {amount: fmt(reward)}), "good");
         }
         payMoveIncome(moveEffects, moving);
@@ -5922,6 +5970,8 @@ function buildSpecialShop() {
                 receiver = state.players[owner];
             payer.money -= toll;
             receiver.money += toll;
+            window.EconomicExpansion.record(state, color, "tollPaid", toll);
+            window.EconomicExpansion.record(state, owner, "tollIncome", toll);
             log(langText("log.toll", "{v0} 통행료: {v1} -{v2} → {v3}", {
                 v0: key,
                 v1: sideName(color),
@@ -5936,11 +5986,15 @@ function buildSpecialShop() {
         );
     }
     function propertyToll(key) {
-        return economyPrice(
+        const base = economyPrice(
             CFG.tollBase + (state.visits[key] || 0) * CFG.tollVisitIncrement
         );
+        const district = window.EconomicExpansion.districtAt(state, key);
+        return Math.round(base * (1 + (district?.bonus || 0)));
     }
-    function buyProperty() {
+    function buyProperty(remoteAction = false) {
+        const remote = remoteAction === true && multiplayerRole() === "host";
+        if (!remote && !canControlCurrentTurn()) return rejectRemoteTurn();
         if (!economyFeature("property") || !canEconomy() || !state.selected)
             return;
         const key = sqName(state.selected.r, state.selected.c),
@@ -5950,12 +6004,20 @@ function buildSpecialShop() {
                 langText("notice.unvisitedProperty", "아직 아무도 밟지 않은 허허벌판이야. 가치가 없어ㅋㅋ"),
                 "bad"
             );
-        if (state.properties[key])
-            return log(langText("notice.propertyOwned", "이미 주인이 있는 칸이야."), "bad");
-        const price = propertyPrice(key);
+        const previousOwner = state.properties[key];
+        if (previousOwner) {
+            const occupying = state.board[state.selected.r]?.[state.selected.c];
+            if (previousOwner === state.turn || occupying?.color !== state.turn)
+                return log(langText("notice.propertyOwned", "이미 주인이 있는 칸이야."), "bad");
+        }
+        const price = previousOwner ? Math.ceil(propertyPrice(key) * 1.25) : propertyPrice(key);
         if (!payAndAP(price, 1, langText("action.buyProperty", "부동산 매입")))
             return;
         state.properties[key] = state.turn;
+        if (previousOwner) {
+            state.players[previousOwner].money += price;
+            log(window.EconomicExpansionUI.t("propertyClaimed", {square: key, amount: fmt(price)}), "gold");
+        }
         log(langText("log.propertyBought", "{v0} 매입 -{v1} (현재 통행료 {v2})", {
             v0: key,
             v1: fmt(price),
@@ -6201,6 +6263,7 @@ function buildSpecialShop() {
         render();
     }
     function renderTileInfo(key) {
+        window.EconomicExpansionUI.renderTile(economicExpansionHost(), key);
         const owner = state.properties[key];
         const visits = state.visits[key] || 0;
         const tile = state.board[8 - Number(key[1])][FILES.indexOf(key[0])],
@@ -6590,6 +6653,7 @@ function buildSpecialShop() {
                                             p.ap--;
                                         }
                                         p.holdings[key] += qty;
+                                        window.EconomicExpansion.record(state, state.turn, "stockBought", total);
                                         p.stockBasis[key] = Number(
                                             p.stockBasis
                                                 ?.[key] || 0
@@ -6612,6 +6676,7 @@ function buildSpecialShop() {
                                                 ?.[key] || 0
                                         ) - average * qty);
                                         p.money += total;
+                                        window.EconomicExpansion.record(state, state.turn, "stockRealized", total - average * qty);
                                         p.ap--;
                                         log(langText("market.saleLog", "{company} {count}주 매도 +{amount}", {
                                             company: name,
@@ -6755,6 +6820,8 @@ function buildSpecialShop() {
                                     );
                                     const mover = state.turn,
                                         next = enemyColor(mover);
+                                    for (const result of window.EconomicExpansion.endTurn(state, mover, isKingLike))
+                                        announceTakeover(result);
                                     stopTurnTimer();
                                     state.turn = next;
                                     state.turnNo++;
@@ -6778,6 +6845,12 @@ function buildSpecialShop() {
                                     p.money += p.salary;
                                     const tax = countTax(state.turn);
                                     p.money -= tax;
+                                    window.EconomicExpansion.record(state, state.turn, "taxes", tax);
+                                    const districtFee = window.EconomicExpansion.upkeep(state, state.turn);
+                                    p.money -= districtFee;
+                                    window.EconomicExpansion.record(state, state.turn, "districtUpkeep", districtFee);
+                                    if (districtFee)
+                                        log(window.EconomicExpansionUI.t("upkeep", {side: sideName(state.turn), amount: fmt(districtFee)}));
                                     const creditSettlement = window
                                         .EconomyRules
                                         .creditTurn(
@@ -6876,6 +6949,7 @@ function buildSpecialShop() {
                                 }
                                 function finishGame(winner, reason, reasonKey = null, reasonValues = {}) {
                                     stopTurnTimer();
+                                    window.EconomicExpansion.close(state);
                                     if (state.auctions.length) {
                                         window
                                             .EconomyRules
@@ -6893,6 +6967,7 @@ function buildSpecialShop() {
                                     render();
                                 }
                                 function showGameResult() {
+                                    window.EconomicExpansionUI.report(economicExpansionHost());
                                     const result = state.gameResult || {
                                         winner: null,
                                         reason: "게임 종료"
@@ -8352,6 +8427,9 @@ function buildSpecialShop() {
                                             el.innerHTML = html;
                                         });
                                     renderWarfarePanel();
+                                    if (!["guest", "spectator"].includes(multiplayerRole()))
+                                        for (const result of window.EconomicExpansion.cleanup(state)) announceTakeover(result);
+                                    window.EconomicExpansionUI.render(economicExpansionHost());
                                     renderTradePanel();
                                     if (state.lastWarfareEvent)
                                         window.WarfareVfx?.play(state.lastWarfareEvent);

@@ -14,6 +14,8 @@
         ventures: "벤처",
         stocks: "주식·시장 뉴스",
         property: "부동산·통행료",
+        districts: "부동산 상권",
+        takeovers: "시설 적대적 인수",
         credit: "신용 구매",
         tax: "기물 유지세",
         auction: "경매장",
