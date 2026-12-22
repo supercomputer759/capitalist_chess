@@ -266,6 +266,7 @@ const state = {
     annotationPreview: null,
     annotationPointerId: null,
     dragFrom: null,
+    shopDrag: null,
     justDragged: 0,
     headlineIndex: 0,
     recentNewsIds: [],
@@ -2797,10 +2798,14 @@ function buildBoard() {
             );
             el.addEventListener("dragstart", e => dragStartSquare(e, r, c));
             el.addEventListener("dragover", e => {
-                if (state.dragFrom)
+                if (state.shopDrag) {
+                    e.preventDefault();
+                    el.classList.toggle("shop-drop-hover", shopDropTargetAllowed(r, c));
+                } else if (state.dragFrom) {
                     e.preventDefault();
                 }
-            );
+            });
+            el.addEventListener("dragleave", () => el.classList.remove("shop-drop-hover"));
             el.addEventListener("drop", e => dropSquare(e, r, c));
             el.addEventListener("dragend", dragEndSquare);
             board.appendChild(el);
@@ -2997,9 +3002,38 @@ function renderAnnotations() {
         html += annotationSvg(state.annotationPreview, true);
     layer.innerHTML = html;
 }
+function shopDropTargetAllowed(r, c) {
+    const home = state.turn === "w" ? r >= 6 : r <= 1;
+    return home && !state.board[r]?.[c] && !window.WarfareRules.facilityAt(state, r, c);
+}
+function clearShopDropTargets() {
+    document.querySelectorAll(".shop-drop-target,.shop-drop-hover").forEach(square =>
+        square.classList.remove("shop-drop-target", "shop-drop-hover")
+    );
+}
+function dragStartShopItem(e, kind, id) {
+    if (state.gameOver || state.mode || !canControlCurrentTurn() || !canEconomy()) {
+        e.preventDefault();
+        return;
+    }
+    state.dragFrom = null;
+    state.shopDrag = {kind, id};
+    document.querySelectorAll(".square").forEach(square => {
+        const r = Number(square.dataset.r);
+        const c = Number(square.dataset.c);
+        if (shopDropTargetAllowed(r, c))
+            square.classList.add("shop-drop-target");
+    });
+    if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData("text/plain", `purchase:${kind}:${id}`);
+    }
+}
 function dragStartSquare(e, r, c) {
     if (state.gameOver || state.mode || current().moveUsed)
         return e.preventDefault();
+    state.shopDrag = null;
+    clearShopDropTargets();
     const p = state.board[r][c];
     if (!p || p.color !== state.turn || !multiplayerOwnsColor(p.color))
         return e.preventDefault();
@@ -3023,6 +3057,16 @@ function dragStartSquare(e, r, c) {
     render();
 }
 function dropSquare(e, r, c) {
+    if (state.shopDrag) {
+        e.preventDefault();
+        const drag = state.shopDrag;
+        state.shopDrag = null;
+        clearShopDropTargets();
+        state.justDragged = 0;
+        window.finishShopDragPurchase?.(drag, r, c);
+        state.justDragged = Date.now();
+        return;
+    }
     if (!state.dragFrom)
         return;
     e.preventDefault();
@@ -3056,7 +3100,9 @@ function dragEndSquare() {
     document
         .querySelectorAll(".square.dragging")
         .forEach(x => x.classList.remove("dragging"));
+    clearShopDropTargets();
     state.dragFrom = null;
+    state.shopDrag = null;
 }
 
 function buildShop() {
@@ -3065,11 +3111,15 @@ function buildShop() {
     ["p", "n", "b", "r", "q"].forEach(t => {
         const btn = document.createElement("button");
         btn.className = "shop-item";
+        btn.draggable = true;
         btn.innerHTML = `<span class="shop-piece"><img id="shop-${t}" alt="${stockPieceName(
             t
         )}"></span><b>${stockPieceName(t)}</b><small>${fmt(
             economyPrice(PIECES[t].price)
         )}</small>`;
+        btn.querySelectorAll("img").forEach(image => image.draggable = false);
+        btn.addEventListener("dragstart", e => dragStartShopItem(e, "normal", t));
+        btn.addEventListener("dragend", dragEndSquare);
         btn.addEventListener("click", () => startPurchase(t));
         btn.addEventListener("mousedown", e => {
             if (e.button === 1) {
@@ -3095,6 +3145,7 @@ function buildSpecialShop() {
     for (const def of SpecialPieces.list()) {
         const btn = document.createElement("button");
         btn.className = "shop-item special-shop-item";
+        btn.draggable = true;
         btn.dataset.specialId = def.id;
         const name = specialPieceName(def);
         btn.innerHTML = `<span class="shop-piece special-shop-icon">${specialChessVisual(
@@ -3103,6 +3154,9 @@ function buildSpecialShop() {
             name
         )}</span><b>${name}</b><small>${fmt(economyPrice(def.price))} · ${def.buyAP} AP</small><em class="special-stock" id="special-stock-${def.id}">${langText("shop.stock", "재고 {count}", {
             count: 0})}</em>`;
+            btn.querySelectorAll("img").forEach(image => image.draggable = false);
+            btn.addEventListener("dragstart", e => dragStartShopItem(e, "special", def.id));
+            btn.addEventListener("dragend", dragEndSquare);
             btn.addEventListener("click", () => startSpecialPurchase(def.id));
             btn.addEventListener("mousedown", e => {
                 if (e.button === 1) {
@@ -4439,6 +4493,21 @@ function buildSpecialShop() {
         state.pendingSpecialId = null;
         render();
     }
+
+    window.finishShopDragPurchase = (drag, r, c) => {
+        if (!drag || state.mode)
+            return;
+        if (drag.kind === "normal")
+            startPurchase(drag.id);
+        else if (drag.kind === "special")
+            startSpecialPurchase(drag.id);
+        else
+            return;
+        const expectedMode = drag.kind === "special" ? "special-buy" : "buy";
+        const expectedId = drag.kind === "special" ? state.pendingSpecialId : state.pendingPiece;
+        if (state.mode === expectedMode && expectedId === drag.id)
+            clickSquare(r, c);
+    };
 
     function sellSelectedPiece() {
         if (!canEconomy() || !state.selected)
