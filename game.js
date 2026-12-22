@@ -3283,7 +3283,7 @@ function buildSpecialShop() {
             isKing: isKingLike, canAct: canControlCurrentTurn,
             actor: () => multiplayerColorForRole() || state.turn,
             send: runWarfareUiAction,
-            propertyClaimPrice: key => Math.ceil(propertyPrice(key) * 1.25),
+            propertyClaimPrice: key => Math.ceil(propertyPrice(key) * window.EconomicExpansion.RULES.propertyClaimRate),
             claimProperty: key => {
                 if (!canControlCurrentTurn()) return rejectRemoteTurn();
                 const r = 8 - Number(key[1]), c = FILES.indexOf(key[0]);
@@ -5987,7 +5987,7 @@ function buildSpecialShop() {
             if (previousOwner === state.turn || occupying?.color !== state.turn)
                 return log(langText("notice.propertyOwned", "이미 주인이 있는 칸이야."), "bad");
         }
-        const price = previousOwner ? Math.ceil(propertyPrice(key) * 1.25) : propertyPrice(key);
+        const price = previousOwner ? Math.ceil(propertyPrice(key) * window.EconomicExpansion.RULES.propertyClaimRate) : propertyPrice(key);
         if (!payAndAP(price, 1, langText("action.buyProperty", "부동산 매입")))
             return;
         state.properties[key] = state.turn;

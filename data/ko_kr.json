@@ -783,7 +783,7 @@
   "capital.district": "{side} · 중심 {center} · {count}칸 · 통행료 +{bonus}% · 유지비 {upkeep}/턴",
   "capital.districtTile": "상권 중심 {center} · 연결 {count}칸 · 통행료 +{bonus}%",
   "capital.propertyClaim": "점유한 상대 땅 인수 · {amount} · 1 AP",
-  "capital.propertyClaimHint": "자기 기물로 점유한 상대 땅을 가치의 125%에 인수할 수 있습니다. 대금은 이전 소유자에게 지급됩니다.",
+  "capital.propertyClaimHint": "자기 기물로 점유한 상대 땅을 현재 가치의 200%에 인수할 수 있습니다. 다시 되찾을 때도 같은 가격이며 대금은 이전 소유자에게 지급됩니다.",
   "capital.propertyClaimed": "{square} 땅 인수 · {amount}",
   "capital.takeoverRules": "인수 제안: 탄약 포함 가치의 150% 예치 · 2 AP · 자기 턴 5회 대기. 상대는 다음 자기 턴에 방어금(예치금의 25%)을 내거나 매각합니다. 응답 없이 턴을 마치면 매각됩니다. 방어 성공 시 인수자도 25% 수수료를 잃습니다. 킹 주변 1칸 시설은 보호됩니다.",
   "capital.takeoverExtra": "시설이 사라지거나 인수 제한에 걸리면 예치금 전액을 돌려받습니다. 인수한 시설은 자동 방어가 꺼져 있으므로 직접 켜 주세요.",

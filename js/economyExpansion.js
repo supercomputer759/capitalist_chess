@@ -5,6 +5,7 @@
         districtMinimum: 3,
         districtLarge: 5,
         districtUpkeep: 15,
+        propertyClaimRate: 2,
         takeoverAP: 2,
         takeoverRate: 1.5,
         defenseRate: .25,

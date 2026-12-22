@@ -136,11 +136,24 @@ test('실제 이동·통행료·부동산 인수는 현금과 결산 기록을 �
     e.state.players.w.ap = 3;
     e.state.selected = {r: 4, c: 1};
     e.state.visits.b4 = 1;
-    const price = Math.ceil(e.s.propertyPrice('b4') * 1.25);
+    const price = Math.ceil(e.s.propertyPrice('b4') * R.RULES.propertyClaimRate);
     const previous = e.state.players.b.money;
     e.s.buyProperty();
     assert.equal(e.state.properties.b4, 'w');
     assert.equal(e.state.players.b.money, previous + price);
+    e.state.turn = 'w';
+    e.state.players.w.ap = 3;
+    e.state.board[4][1] = e.unit('p', 'b');
+    e.state.board[4][2] = e.unit('p', 'w');
+    e.state.properties.c4 = 'b';
+    e.state.visits.c4 = 1;
+    e.state.selected = {r: 4, c: 2};
+    const reclaimPrice = Math.ceil(e.s.propertyPrice('c4') * R.RULES.propertyClaimRate);
+    const whiteCash = e.state.players.w.money;
+    e.s.buyProperty();
+    assert.equal(e.state.properties.c4, 'w');
+    assert.equal(e.state.players.b.money, previous + price + reclaimPrice);
+    assert.equal(e.state.players.w.money, whiteCash - reclaimPrice);
 });
 
 test('실제 멀티 전송 상태에는 예치금·요청·결산 장부가 포함된다', () => {

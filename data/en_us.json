@@ -783,7 +783,7 @@
   "capital.district": "{side} ? Hub {center} ? {count} properties ? Tolls +{bonus}% ? Upkeep {upkeep}/turn",
   "capital.districtTile": "District hub {center} ? {count} connected properties ? Tolls +{bonus}%",
   "capital.propertyClaim": "Acquire occupied enemy property ? {amount} ? 1 AP",
-  "capital.propertyClaimHint": "Occupy enemy land with your piece to acquire it for 125% of its value. The previous owner receives the payment.",
+  "capital.propertyClaimHint": "Occupy enemy land with your piece to acquire it for 200% of its current value. Reclaiming land costs the same, and the previous owner receives the payment.",
   "capital.propertyClaimed": "Acquired property {square} ? {amount}",
   "capital.takeoverRules": "Offer 150% of the facility and loaded ammo value in escrow ? 2 AP ? 5 own-turn cooldown. The owner can pay 25% of the offer to defend or sell during their next turn. Ending that turn without responding sells the facility. A successful defense also costs the bidder a 25% fee. Facilities within 1 square of a friendly king are protected.",
   "capital.takeoverExtra": "If the facility disappears or ownership limits prevent acquisition, escrow is fully refunded. Acquired facilities have automatic defense turned off; enable it manually.",
