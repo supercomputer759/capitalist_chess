@@ -83,7 +83,7 @@
   "piece.black_hole.name": "블랙홀",
   "piece.black_hole.description": "한 칸씩 이동합니다. 일정 턴마다 주변 8칸의 모든 기물을 빨아들여 제거합니다.",
   "piece.golden_pawn.name": "황금 폰",
-  "piece.golden_pawn.description": "폰처럼 이동하며 이동할 때마다 돈을 생산합니다. 잡히면 상대에게 큰 현상금을 줍니다.",
+  "piece.golden_pawn.description": "폰처럼 이동하고 대각선으로 포획하며, 마지막 줄에 도착하면 일반 기물로 승급합니다. 이동할 때마다 돈을 생산하고 잡히면 상대에게 큰 현상금을 줍니다.",
   "piece.banker.name": "은행원",
   "piece.banker.description": "비숍처럼 이동합니다. 살아 있는 동안 적금 이율을 높이고, 잡히면 예금 일부를 잃습니다.",
   "piece.tax_accountant.name": "세무사",

@@ -1058,7 +1058,7 @@ window.handleMultiplayerAction = function (action) {
     const promotion = ["q", "r", "b", "n"].includes(action.promotion)
         ? action.promotion
         : "q";
-    const promotes = moving.type === "p" && !moving.specialId && (
+    const promotes = canPromotePawn(moving) && (
         to.r === 0 || to.r === 7
     );
     makeMove(from.r, from.c, to.r, to.c, promotion);
@@ -5281,6 +5281,10 @@ function buildSpecialShop() {
         options.querySelector("button")?.focus();
     }
 
+    function canPromotePawn(piece) {
+        return piece?.type === "p" && (!piece.specialId || piece.specialId === "golden_pawn");
+    }
+
     function requestMove(fr, fc, tr, tc, confirmedRisk = false) {
         const moving = state.board[fr]?.[fc];
         if (!moving) return;
@@ -5300,7 +5304,7 @@ function buildSpecialShop() {
                 );
             }
         }
-        const isPromotion = moving.type === "p" && !moving.specialId &&
+        const isPromotion = canPromotePawn(moving) &&
             (tr === 0 || tr === 7);
         const submit = promotion => {
             const role = multiplayerRole();
@@ -5331,7 +5335,10 @@ function buildSpecialShop() {
 
     function promotePawnAt(r, c, promotionType) {
         const type = ["q", "r", "b", "n"].includes(promotionType) ? promotionType : "q";
-        state.board[r][c] = {...state.board[r][c], type};
+        const promoted = {...state.board[r][c], type};
+        if (promoted.specialId === "golden_pawn")
+            promoted.specialId = null;
+        state.board[r][c] = promoted;
         const key = `promotion.${({q: "queen", r: "rook", b: "bishop", n: "knight"})[type]}`;
         log(langText("notice.pawnPromotedTo", "폰이 {piece}(으)로 승급했습니다!", {
             piece: langText(key, stockPieceName(type))
@@ -5469,7 +5476,7 @@ function buildSpecialShop() {
         const beforeBoard = cloneBoard();
         state.enPassant = null;
         const uci = sqName(fr, fc) + sqName(tr, tc) + (
-            moving.type === "p" && !moving.specialId && (tr === 0 || tr === 7)
+            canPromotePawn(moving) && (tr === 0 || tr === 7)
                 ? (["q", "r", "b", "n"].includes(promotionType) ? promotionType : "q")
                 : ""
         );
@@ -5694,7 +5701,7 @@ function buildSpecialShop() {
                 render();
                 return;
             }
-            if (moving.type === "p" && !moving.specialId && (tr === 0 || tr === 7))
+            if (canPromotePawn(moving) && (tr === 0 || tr === 7))
                 promotePawnAt(tr, tc, promotionType);
             const survivor = rangedCapture
                 ? state.board[fr][fc]
@@ -5745,7 +5752,7 @@ function buildSpecialShop() {
                 tc,
                 color: state.turn,
                 enPassant: moveInfo.enPassant,
-                promotion: moving.type === "p" && !moving.specialId && (tr === 0 || tr === 7)
+                promotion: canPromotePawn(moving) && (tr === 0 || tr === 7)
                     ? state.board[tr][tc]?.type
                     : null
             };
@@ -5811,7 +5818,7 @@ function buildSpecialShop() {
             log(langText("warfare.facilityReward", "시설 파괴 보상 +{amount}.", {amount: fmt(reward)}), "good");
         }
         payMoveIncome(moveEffects, moving);
-        if (moving.type === "p" && !moving.specialId && (tr === 0 || tr === 7))
+        if (canPromotePawn(moving) && (tr === 0 || tr === 7))
             promotePawnAt(tr, tc, promotionType);
         visitSquare(tr, tc, state.turn);
         if (moveInfo.castle)
@@ -5832,7 +5839,7 @@ function buildSpecialShop() {
             tc,
             color: state.turn,
             castle: moveInfo.castle,
-            promotion: moving.type === "p" && !moving.specialId && (tr === 0 || tr === 7) ? state.board[tr][tc].type : null
+            promotion: canPromotePawn(moving) && (tr === 0 || tr === 7) ? state.board[tr][tc].type : null
         };
         const givesCheck = isKingInCheck(enemyColor(), state.board);
         if (givesCheck)

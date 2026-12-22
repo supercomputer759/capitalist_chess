@@ -187,7 +187,7 @@
   "piece.black_hole.name": "Black Hole",
   "piece.black_hole.description": "Moves one square at a time. Every few turns, it pulls in and destroys all pieces in the eight adjacent squares.",
   "piece.golden_pawn.name": "Golden Pawn",
-  "piece.golden_pawn.description": "Moves like a pawn and earns cash whenever it moves. If captured, it pays the opponent a hefty bounty.",
+  "piece.golden_pawn.description": "Moves and captures diagonally like a pawn, and promotes to a regular piece on the last rank. Earns cash whenever it moves and pays the opponent a hefty bounty if captured.",
   "piece.banker.name": "Banker",
   "piece.banker.description": "Moves like a bishop. While it's on the board, it boosts savings returns. If captured, part of your savings is lost.",
   "piece.tax_accountant.name": "Tax Accountant",
