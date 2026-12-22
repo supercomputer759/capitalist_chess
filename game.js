@@ -3208,11 +3208,15 @@ function buildSpecialShop() {
         const canUseMissiles = canAct && economyFeature("missiles");
         const name = (kind, fallback, values) => langText(`warfare.${kind}`, fallback, values);
         const facilityRows = [...state.facilities].sort((a, b) => a.color.localeCompare(b.color) || a.id - b.id);
-        const pieceButton = (kind, fallback, price, disabled) => `<button type="button" data-buy-facility="${kind}" ${disabled ? "disabled" : ""}>${name(kind, fallback)} · ${fmt(price)} · 1 AP</button>`;
+        const pieceButton = (kind, fallback, price, disabled) => `<button type="button" class="facility-buy-button" data-buy-facility="${kind}" draggable="${!disabled}" ${disabled ? "disabled" : ""}><img src="${warfareFacilityImagePath(kind, "w")}" alt="" draggable="false"><span><b>${name(kind, fallback)}</b><small>${fmt(price)} · 1 AP</small></span></button>`;
         panel.innerHTML = `<div class="warfare-actions">${pieceButton("launcher", "Missile launcher", economyPrice(settings.launcherPrice), !canAct || window.WarfareRules.owned(state, state.turn, "launcher").length >= settings.launcherLimit)}${pieceButton("turret", "Anti-air turret", economyPrice(settings.turretPrice), !canAct || window.WarfareRules.owned(state, state.turn, "turret").length >= settings.turretLimit)}</div>${facilityRows.length ? `<div class="warfare-facility-list">${facilityRows.map(facility => `<button type="button" class="warfare-facility-summary ${facility.id === state.selectedFacilityId ? "selected" : ""}" data-select-facility="${facility.id}"><span>${facility.color === "w" ? langText("game.white", "White") : langText("game.black", "Black")} · ${warfareFacilityName(facility.kind)} · ${sqName(facility.r, facility.c)}</span><small>${langText("warfare.hp", "Durability {current}/{max}", {current: facility.hp, max: settings.facilityHp})}${facility.kind === "launcher" ? ` · ${facility.ammo.length}/${settings.launcherCapacity}` : ""}</small></button>`).join("")}</div>` : `<p class="hint">${name("none", "No facilities placed.")}</p>`}`;
         if (facilityRows.length)
             panel.insertAdjacentHTML("beforeend", `<p class="hint">${name("facilitySelectionHint", "Select a facility to show its controls here.")}</p>`);
         panel.querySelectorAll("[data-buy-facility]").forEach(button => button.addEventListener("click", () => startFacilityPurchase(button.dataset.buyFacility)));
+        panel.querySelectorAll("[data-buy-facility]").forEach(button => {
+            button.addEventListener("dragstart", e => dragStartShopItem(e, "facility", button.dataset.buyFacility));
+            button.addEventListener("dragend", dragEndSquare);
+        });
         panel.querySelectorAll("[data-select-facility]").forEach(button => button.addEventListener("click", () => {
             const facility = state.facilities.find(item => item.id === Number(button.dataset.selectFacility));
             if (!facility) return;
@@ -4497,6 +4501,12 @@ function buildSpecialShop() {
     window.finishShopDragPurchase = (drag, r, c) => {
         if (!drag || state.mode)
             return;
+        if (drag.kind === "facility") {
+            startFacilityPurchase(drag.id);
+            if (state.mode === "facility-buy" && state.pendingFacilityKind === drag.id)
+                clickSquare(r, c);
+            return;
+        }
         if (drag.kind === "normal")
             startPurchase(drag.id);
         else if (drag.kind === "special")

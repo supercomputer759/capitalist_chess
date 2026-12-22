@@ -3773,6 +3773,13 @@ footer {
 .warfare-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; margin-top: 10px; }
 .warfare-panel .warfare-facility { display: grid; gap: 6px; padding: 9px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: #f7f4ec; }
 .warfare-panel .warfare-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.warfare-panel .facility-buy-button { display: inline-flex; align-items: center; gap: 8px; min-width: 0; text-align: left; }
+.facility-buy-button img { width: 34px; height: 34px; flex: 0 0 34px; object-fit: contain; pointer-events: none; }
+.facility-buy-button span { display: grid; gap: 2px; min-width: 0; }
+.facility-buy-button small { color: var(--muted); font-size: 10px; }
+.facility-buy-button[draggable="true"] { cursor: grab; }
+.facility-buy-button[draggable="true"]:active { cursor: grabbing; }
+.facility-buy-button:disabled { cursor: not-allowed; }
 .warfare-facility-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 7px; }
 .warfare-facility-summary { display: grid; gap: 2px; min-width: 0; padding: 6px 8px!important; text-align: left; font-size: 11px!important; }
 .warfare-facility-summary span,.warfare-facility-summary small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
