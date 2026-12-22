@@ -210,6 +210,7 @@ function makePlayer(color) {
 
 const state = {
     started: false,
+    chaosAI: null,
     multiplayerHostColor: "w",
     economyRules: window
         .EconomyRules
@@ -459,6 +460,7 @@ function serializeGameState() {
     return JSON.parse(JSON.stringify({
         schemaVersion: 1,
         started: state.started,
+        chaosAI: state.chaosAI || null,
         multiplayerHostColor: state.multiplayerHostColor,
         stockfishEnabled: state.stockfishEnabled,
         specialEnabled: state.specialEnabled,
@@ -555,6 +557,7 @@ function applyEconomySettings(settings = {}) {
 function applyGameState(snapshot) {
     if (!snapshot || snapshot.schemaVersion !== 1)
         return false;
+    state.chaosAI = snapshot.chaosAI || null;
     if (snapshot.stocks && typeof snapshot.stocks === "object") {
         for (const [id, stock] of Object.entries(STOCKS)) {
             const incoming = snapshot.stocks[id];
@@ -808,7 +811,7 @@ function multiplayerOwnsColor(color) {
 }
 function canControlCurrentTurn() {
     return state.started && !state.gameOver && !state.warfareResolving && multiplayerRole() !== "spectator" &&
-        multiplayerOwnsColor(state.turn);
+        multiplayerOwnsColor(state.turn) && !(state.chaosAI?.enabled && state.turn === state.chaosAI.botColor);
 }
 function multiplayerOwnsSquare(square) {
     return Boolean(square && multiplayerOwnsColor(
@@ -1304,6 +1307,8 @@ function setupLobby() {
     const lobby = document.getElementById("lobbyScreen");
     const single = document.getElementById("singleModeBtn");
     const multi = document.getElementById("multiModeBtn");
+    const chaos = document.getElementById("chaosModeBtn");
+    const chaosSettings = document.getElementById("chaosSettings");
     const hubTitle = document.querySelector(".lobby-hub-head h2");
     const internet = document.getElementById("lobbyInternetStatus");
     const connection = document.getElementById("lobbyConnectionStatus");
@@ -1322,6 +1327,8 @@ function setupLobby() {
         state.gameResult = null;
         state.drawOffer = null;
         state.mode = null;
+        state.chaosAI = null;
+        window.ChaosAI?.stop();
         state.selected = null;
         state.legalTargets = [];
         document.getElementById("gameOverModal")
@@ -1339,13 +1346,16 @@ function setupLobby() {
         window.multiplayer.onRoomEnded = returnToLobby;
     const update = () => {
         const isMulti = mode === "multi",
+            isChaos = mode === "chaos",
             role = multiplayerRole();
         single
             .classList
-            .toggle("active", !isMulti);
+            .toggle("active", mode === "single");
         multi
             .classList
             .toggle("active", isMulti);
+        chaos?.classList.toggle("active", isChaos);
+        chaosSettings?.classList.toggle("hidden", !isChaos);
         if (hubTitle)
             hubTitle.textContent = langText(
                 isMulti
@@ -1375,10 +1385,10 @@ function setupLobby() {
         start.textContent = langText(
             isMulti
                 ? "lobby.startMulti"
-                : "lobby.startSingle",
+                : mode === "chaos" ? "chaos.start" : "lobby.startSingle",
             isMulti
                 ? "\uba40\ud2f0\ud50c\ub808\uc774 \uc2dc\uc791"
-                : "\uc2f1\uae00\ud50c\ub808\uc774 \uc2dc\uc791"
+                : mode === "chaos" ? "AI 대전 시작" : "\uc2f1\uae00\ud50c\ub808\uc774 \uc2dc\uc791"
         );
         const opponentPresent = Boolean(
             window.multiplayer
@@ -1572,6 +1582,25 @@ function setupLobby() {
             w: seconds,
             b: seconds
         };
+        if (mode === "chaos") {
+            const playerColor = document.getElementById("chaosPlayerColor")?.value === "b" ? "b" : "w";
+            const maxActions = Math.round(lobbyNumber("chaosMaxActions", 12, 0, 12));
+            const minDelay = Math.round(lobbyNumber("chaosMinDelay", 300, 0, 10000));
+            state.chaosAI = {
+                enabled: true,
+                personality: "crash",
+                playerColor,
+                botColor: enemyColor(playerColor),
+                minActions: Math.min(maxActions, Math.round(lobbyNumber("chaosMinActions", 0, 0, 12))),
+                maxActions,
+                minDelay,
+                maxDelay: Math.max(minDelay, Math.round(lobbyNumber("chaosMaxDelay", 1000, 0, 10000))),
+                earlyEndChance: 0.18
+            };
+        } else {
+            state.chaosAI = null;
+            window.ChaosAI?.stop();
+        }
         state.turnTimeLeft = seconds;
         document.querySelector(".shop-panel")
             ?.classList
@@ -1611,6 +1640,8 @@ function setupLobby() {
             .add("hidden");
         render();
         startTurnTimer();
+        if (state.chaosAI && state.turn === state.chaosAI.botColor)
+            window.scheduleChaosTurn?.();
         if (role === "host")
             window
                 .multiplayer
@@ -1623,6 +1654,14 @@ function setupLobby() {
         renderInternet("offline");
         update();
     };
+    if (chaos)
+        chaos.onclick = () => {
+            if (multiplayerRole())
+                return;
+            mode = "chaos";
+            renderInternet("offline");
+            update();
+        };
     multi.onclick = () => {
         mode = "multi";
         renderInternet(
@@ -3503,6 +3542,8 @@ function buildSpecialShop() {
 
     function clickSquare(r, c) {
         if (state.gameOver || state.warfareResolving)
+            return;
+        if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor)
             return;
         if (
             state.mode &&
@@ -6783,10 +6824,134 @@ function buildSpecialShop() {
                                     showHeadline(state.headlineIndex + 1, false);
                                 }
 
+                                function scheduleChaosTurn() {
+                                    const config = state.chaosAI;
+                                    if (!config?.enabled || state.gameOver || !state.started || multiplayerRole())
+                                        return;
+                                    window.ChaosAI?.start({
+                                        state,
+                                        config,
+                                        getCandidates: chaosCandidates,
+                                        execute: executeChaosAction,
+                                        endTurn: () => {
+                                            state.chaosAIInternal = true;
+                                            try { endTurn(); } finally { state.chaosAIInternal = false; }
+                                        },
+                                        random: Math.random,
+                                        wait: (callback, delay) => setTimeout(callback, delay)
+                                    });
+                                }
+                                window.scheduleChaosTurn = scheduleChaosTurn;
+
+                                function chaosCandidates() {
+                                    const moves = [], units = [], abilities = [];
+                                    for (let r = 0; r < 8; r++)
+                                        for (let c = 0; c < 8; c++) {
+                                            const unit = state.board[r][c];
+                                            if (!unit)
+                                                continue;
+                                            units.push({r, c, unit});
+                                            if (unit.color === state.chaosAI?.botColor)
+                                                for (const target of legalMovesFor(r, c))
+                                                    moves.push({kind: "move", from: {r, c}, to: target});
+                                            if (unit.specialId) {
+                                                const def = specialDef(unit.specialId);
+                                                for (const ability of def?.abilities || [])
+                                                    if (ability?.id)
+                                                        abilities.push({kind: "ability", from: {r, c}, id: ability.id});
+                                            }
+                                        }
+                                    const pick = list => list.length ? list[Math.floor(Math.random() * list.length)] : null;
+                                    const result = [];
+                                    const move = pick(moves);
+                                    if (move) result.push(move);
+                                    const source = pick(units);
+                                    if (source) {
+                                        let target = {r: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 8)};
+                                        if (target.r === source.r && target.c === source.c)
+                                            target = {r: (target.r + 1) % 8, c: target.c};
+                                        result.push({kind: "teleport", from: {r: source.r, c: source.c}, to: target});
+                                        result.push({kind: "delete", at: {r: source.r, c: source.c}});
+                                        result.push({kind: "transform", at: {r: source.r, c: source.c}});
+                                    }
+                                    const types = state.specialEnabled
+                                        ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
+                                        : ["p", "n", "b", "r", "q", "k"];
+                                    result.push({kind: "create", at: {r: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 8)}, color: Math.random() < 0.5 ? "w" : "b", type: types[Math.floor(Math.random() * types.length)]});
+                                    const ability = pick(abilities);
+                                    if (ability) result.push(ability);
+                                    return result;
+                                }
+
+                                function executeChaosAction(action) {
+                                    const countKings = color => state.board.flat().filter(unit => unit?.color === color && isKingLike(unit)).length;
+                                    const before = {w: countKings("w"), b: countKings("b")};
+                                    let label = "혼돈 행동";
+                                    if (action.kind === "move" || action.kind === "teleport") {
+                                        const {from, to} = action;
+                                        const moving = state.board[from.r]?.[from.c];
+                                        if (!moving)
+                                            return false;
+                                        const captured = state.board[to.r]?.[to.c];
+                                        state.board[to.r][to.c] = {...moving, moved: true};
+                                        state.board[from.r][from.c] = null;
+                                        label = action.kind === "teleport" ? "순간이동" : "불법 이동";
+                                        log(`${label}: ${sqName(from.r, from.c)} → ${sqName(to.r, to.c)}${captured ? ` × ${pieceName(captured)}` : ""}`, "gold");
+                                    } else if (action.kind === "delete") {
+                                        const victim = state.board[action.at.r]?.[action.at.c];
+                                        if (!victim) return false;
+                                        state.board[action.at.r][action.at.c] = null;
+                                        label = `${pieceName(victim)} 삭제`;
+                                    } else if (action.kind === "create") {
+                                        const unit = SpecialPieces.get(action.type)
+                                            ? {...specialPiece(action.type, action.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
+                                            : piece(action.type, action.color);
+                                        const victim = state.board[action.at.r]?.[action.at.c];
+                                        state.board[action.at.r][action.at.c] = unit;
+                                        label = `${pieceName(unit)} 생성${victim ? ` · ${pieceName(victim)} 제거` : ""}`;
+                                    } else if (action.kind === "transform") {
+                                        const currentUnit = state.board[action.at.r]?.[action.at.c];
+                                        if (!currentUnit) return false;
+                                        const types = state.specialEnabled
+                                            ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
+                                            : ["p", "n", "b", "r", "q", "k"];
+                                        const type = types[Math.floor(Math.random() * types.length)];
+                                        const replacement = SpecialPieces.get(type)
+                                            ? {...specialPiece(type, currentUnit.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
+                                            : piece(type, currentUnit.color);
+                                        state.board[action.at.r][action.at.c] = replacement;
+                                        label = `${pieceName(currentUnit)} → ${pieceName(replacement)} 변환`;
+                                    } else if (action.kind === "ability") {
+                                        const unit = state.board[action.from.r]?.[action.from.c];
+                                        const ability = unit?.specialId && specialAbility(specialDef(unit.specialId), action.id);
+                                        if (!ability) return false;
+                                        const result = runAbility(action.id, {state, piece: unit, owner: state.players[unit.color], params: ability.params || {}, event: "chaos"});
+                                        if (!result) return false;
+                                        label = `${specialPieceName(specialDef(unit.specialId))} 특수능력 사용`;
+                                    } else {
+                                        return false;
+                                    }
+                                    state.enPassant = null;
+                                    state.engineRevision++;
+                                    const after = {w: countKings("w"), b: countKings("b")};
+                                    for (const color of ["w", "b"])
+                                        if (before[color] > 0 && after[color] === 0) {
+                                            window.ChaosAI?.stop();
+                                            finishGame(enemyColor(color), `${sideName(color)} 킹이 혼돈 행동으로 사라졌습니다.`, "gameOver.chaosKingLost", {side: color});
+                                            return true;
+                                        }
+                                    if (action.kind !== "move" && action.kind !== "teleport")
+                                        log(label, "gold");
+                                    render();
+                                    return true;
+                                }
+
                                 function endTurn(timedOut = false, remoteAction = false) {
                                     if (state.warfareResolving)
                                         return false;
                                     if (state.gameOver || !state.started)
+                                        return;
+                                    if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor && !state.chaosAIInternal && !timedOut)
                                         return;
                                     if (!remoteAction && !(timedOut && multiplayerRole() === "host") && !multiplayerOwnsColor(state.turn))
                                         return rejectRemoteTurn();
@@ -6905,6 +7070,8 @@ function buildSpecialShop() {
                                     clearMode();
                                     startTurnTimer();
                                     render();
+                                    if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor)
+                                        scheduleChaosTurn();
                                 }
                                 function resignGame() {
                                     if (state.gameOver)
@@ -6925,6 +7092,7 @@ function buildSpecialShop() {
                                     );
                                 }
                                 function finishGame(winner, reason, reasonKey = null, reasonValues = {}) {
+                                    window.ChaosAI?.stop();
                                     stopTurnTimer();
                                     window.EconomicExpansion.close(state);
                                     if (state.auctions.length) {
@@ -8638,7 +8806,7 @@ function buildSpecialShop() {
                                     renderAnnotations();
                                     document
                                         .getElementById("endTurnBtn")
-                                        .disabled = state.gameOver || state.warfareResolving || !state.started || !multiplayerOwnsColor(state.turn);
+                                        .disabled = state.gameOver || state.warfareResolving || !state.started || !canControlCurrentTurn();
                                     if (multiplayerRole() === "host")
                                         window
                                             .multiplayer

@@ -42,7 +42,32 @@
                             <strong data-i18n="lobby.multiMode">멀티플레이</strong>
                             <small data-i18n="lobby.multiDesc">Host + Room Code</small>
                         </button>
+                        <button class="lobby-mode" id="chaosModeBtn" type="button">
+                            <strong data-i18n="lobby.aiMode">AI와 플레이</strong>
+                            <small data-i18n="lobby.aiDesc">예측 불가능한 혼돈 AI와 대전</small>
+                        </button>
                     </div>
+                    <section class="chaos-settings hidden" id="chaosSettings" aria-label="AI 대전 설정" data-i18n-aria="chaos.title">
+                        <strong data-i18n="chaos.title">AI 대전 설정</strong>
+                        <div class="chaos-settings-grid">
+                            <label>
+                                <span data-i18n="chaos.model">AI 모델(성향)</span>
+                                <select id="chaosPersonality"><option value="crash">💥 CRASH</option></select>
+                            </label>
+                            <label>
+                                <span data-i18n="chaos.playerSide">내 진영</span>
+                                <select id="chaosPlayerColor">
+                                    <option value="w" data-i18n="color.white">백</option>
+                                    <option value="b" data-i18n="color.black">흑</option>
+                                </select>
+                            </label>
+                            <label><span data-i18n="chaos.minActions">최소 행동</span><input id="chaosMinActions" type="number" min="0" max="12" value="0"></label>
+                            <label><span data-i18n="chaos.maxActions">최대 행동</span><input id="chaosMaxActions" type="number" min="0" max="12" value="12"></label>
+                            <label><span data-i18n="chaos.minDelay">최소 대기(ms)</span><input id="chaosMinDelay" type="number" min="0" max="10000" step="50" value="300"></label>
+                            <label><span data-i18n="chaos.maxDelay">최대 대기(ms)</span><input id="chaosMaxDelay" type="number" min="0" max="10000" step="50" value="1000"></label>
+                        </div>
+                        <small data-i18n="chaos.actionHint">일반 이동·순간이동·포획·생성·삭제·변환·특수능력을 무작위로 사용합니다.</small>
+                    </section>
                     <section class="lobby-hub" id="lobbyHub">
                         <div class="lobby-hub-head">
                             <h2 data-i18n="lobby.hubTitle">싱글플레이 허브</h2>
@@ -285,7 +310,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.485</span></h1>
+                        <span>v0.486</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -728,6 +753,7 @@
         <script src="js/tradeUI.js"></script>
         <script src="js/warfareVfx.js"></script>
         <script src="js/setupEditor.js"></script>
+        <script src="js/chaosAI.js"></script>
         <script src="game.js"></script>
     </body>
 </html>
