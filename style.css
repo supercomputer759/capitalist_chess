@@ -4139,3 +4139,27 @@ footer {
 :root[data-theme="dark"] .log {
     background: #202527 !important;
 }
+:root[data-theme="dark"] :is(.title-news-row, .headline-strip, .ticker, .ticker-row, .log, .chat-messages, .stock-controls, .finance-panel) {
+    background-color: #202527 !important;
+    color: var(--text);
+    border-color: var(--line);
+}
+:root[data-theme="dark"] button:not(.square) {
+    background-color: #303638 !important;
+    color: #e5e9e8 !important;
+    border-color: #50595c !important;
+    opacity: 1;
+}
+:root[data-theme="dark"] button:not(.square):disabled {
+    background-color: #292e30 !important;
+    color: #a6b0af !important;
+    opacity: .9;
+}
+:root[data-theme="dark"] :is(.primary, .lobby-start-btn) {
+    background-color: #416b50 !important;
+    color: #f3fff5 !important;
+}
+:root[data-theme="dark"] .debug-toggle.active {
+    background: #55e4c6 !important;
+    color: #071b20 !important;
+}

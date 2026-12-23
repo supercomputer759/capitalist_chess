@@ -27,4 +27,12 @@
     background: #442b27;
     border-color: #8f5140;
 }
+:root[data-theme="dark"] .economy-preset-panel button,
+:root[data-theme="dark"] .economy-feature-grid button,
+:root[data-theme="dark"] .expansion-panel button,
+:root[data-theme="dark"] .finance-panel button {
+    color: var(--text);
+    background: #303638;
+    border-color: var(--line-strong);
+}
 .finance-risk:empty,.economy-disabled,[hidden] { display: none!important; }
