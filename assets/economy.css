@@ -15,7 +15,7 @@
 :root[data-theme="dark"] .expansion-panel,
 :root[data-theme="dark"] .economy-item {
     color: var(--text);
-    background: rgba(54,62,66,.94) !important;
+    background: rgba(43,50,54,.9) !important;
     border-color: var(--line);
 }
 :root[data-theme="dark"] .expansion-panel input[type=number] {
@@ -32,7 +32,7 @@
 :root[data-theme="dark"] .expansion-panel button,
 :root[data-theme="dark"] .finance-panel button {
     color: var(--text);
-    background: #424b4f;
+    background: #343c40;
     border-color: var(--line-strong);
 }
 .finance-risk:empty,.economy-disabled,[hidden] { display: none!important; }
