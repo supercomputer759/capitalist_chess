@@ -768,6 +768,10 @@ html {
     color: var(--muted);
     font-size: 11px;
 }
+.chaos-settings-grid label.hidden,
+.chaos-settings-grid label[hidden] {
+    display: none;
+}
 .chaos-settings-grid input,
 .chaos-settings-grid select {
     box-sizing: border-box;
@@ -1359,6 +1363,18 @@ h1 span {
 }
 .square.selected {
     box-shadow: inset 0 0 0 5px rgba(222,183,68,.88);
+}
+.square.chaos-action-highlight {
+    z-index: 4;
+    box-shadow: inset 0 0 0 5px rgba(255,205,72,.95), inset 0 0 25px rgba(255,221,104,.55);
+    animation: chaosActionFlash 1.5s ease-out both;
+}
+.square.chaos-action-origin {
+    box-shadow: inset 0 0 0 5px rgba(102,191,255,.95), inset 0 0 22px rgba(102,191,255,.42);
+}
+@keyframes chaosActionFlash {
+    0%,100% { filter: brightness(1); }
+    18%,58% { filter: brightness(1.32); }
 }
 .square.legal::after {
     content: "";

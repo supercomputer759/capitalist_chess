@@ -1326,10 +1326,19 @@ function setupLobby() {
     let mode = "single";
     const updateChaosControls = () => {
         const duel = chaosBattleMode?.value === "duel";
-        document.getElementById("chaosSinglePersonalityControl")?.classList.toggle("hidden", duel);
-        document.getElementById("chaosPlayerColorControl")?.classList.toggle("hidden", duel);
-        document.getElementById("chaosWhitePersonalityControl")?.classList.toggle("hidden", !duel);
-        document.getElementById("chaosBlackPersonalityControl")?.classList.toggle("hidden", !duel);
+        const controls = [
+            ["chaosSinglePersonalityControl", duel],
+            ["chaosPlayerColorControl", duel],
+            ["chaosWhitePersonalityControl", !duel],
+            ["chaosBlackPersonalityControl", !duel]
+        ];
+        for (const [id, hidden] of controls) {
+            const control = document.getElementById(id);
+            if (control) {
+                control.hidden = hidden;
+                control.classList.toggle("hidden", hidden);
+            }
+        }
         for (const id of ["chaosMinActions", "chaosMaxActions"]) {
             const input = document.getElementById(id);
             if (input)
@@ -6929,10 +6938,14 @@ function buildSpecialShop() {
                                         personality,
                                         getCandidates: chaosCandidates,
                                         execute: executeChaosAction,
-                                        onAction: (action, succeeded) => log(
-                                            `[${personality?.name || "CRASH"}] ${succeeded ? chaosCommentary(action) : `행동 실패 · ${chaosCommentary(action)}`}`,
-                                            succeeded ? "gold" : "bad"
-                                        ),
+                                        onAction: (action, succeeded) => {
+                                            if (succeeded)
+                                                showChaosActionFeedback(action, personality);
+                                            log(
+                                                `[${personality?.name || "CRASH"}] ${succeeded ? chaosCommentary(action) : `행동 실패 · ${chaosCommentary(action)}`}`,
+                                                succeeded ? "gold" : "bad"
+                                            );
+                                        },
                                         onError: error => log(
                                             `[${personality?.name || "CRASH"}] AI 행동 오류: ${String(error?.message || error).slice(0, 120)}`,
                                             "bad"
@@ -6946,6 +6959,42 @@ function buildSpecialShop() {
                                     });
                                 }
                                 window.scheduleChaosTurn = scheduleChaosTurn;
+
+                                function showChaosActionFeedback(action, personality) {
+                                    const points = action.kind === "move" || action.kind === "teleport"
+                                        ? [action.from, action.to]
+                                        : action.kind === "clone"
+                                            ? [action.from, action.at]
+                                            : Array.isArray(action.targets)
+                                                ? action.targets.slice(0, 4)
+                                                : [action.at || action.square || action.from];
+                                    const squares = points
+                                        .filter(point => Number.isInteger(point?.r) && Number.isInteger(point?.c))
+                                        .map(point => document.querySelector(`.square[data-r="${point.r}"][data-c="${point.c}"]`))
+                                        .filter(Boolean);
+                                    document.querySelectorAll(".square.chaos-action-highlight")
+                                        .forEach(square => square.classList.remove("chaos-action-highlight", "chaos-action-origin"));
+                                    squares.forEach((square, index) => square.classList.add(
+                                        "chaos-action-highlight",
+                                        ...(index === 0 && (action.kind === "move" || action.kind === "teleport" || action.kind === "clone")
+                                            ? ["chaos-action-origin"]
+                                            : [])
+                                    ));
+                                    clearTimeout(showChaosActionFeedback.timer);
+                                    showChaosActionFeedback.timer = setTimeout(() => {
+                                        squares.forEach(square => square.classList.remove("chaos-action-highlight", "chaos-action-origin"));
+                                    }, 1500);
+
+                                    const notable = ["create", "clone", "transform", "massDelete", "ability"].includes(action.kind) ||
+                                        (action.kind === "economy" && ["pieceBuy", "specialBuy", "facilityBuy"].includes(action.action));
+                                    if (notable) {
+                                        const location = action.at || action.square;
+                                        const where = Number.isInteger(location?.r) && Number.isInteger(location?.c)
+                                            ? ` · ${sqName(location.r, location.c)}`
+                                            : "";
+                                        showGameAlert(`[${personality?.name || "CRASH"}] ${chaosCommentary(action)}${where}`);
+                                    }
+                                }
 
                                 function chaosCommentary(action) {
                                     const key = action.kind === "pass" ? "chaosgpt.comment.pass"
