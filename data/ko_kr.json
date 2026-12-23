@@ -859,5 +859,17 @@
   "trade.outgoing": "보낸 제안",
   "trade.observing": "거래 제안",
   "trade.timeLeft": "{seconds}초 남음",
-  "trade.pieceUnavailable": "기물 변경됨"
+  "trade.pieceUnavailable": "기물 변경됨",
+  "chaosgpt.comment.pass": "분석 결과: 아무것도 안 하는 편이 가장 혼란스럽습니다.",
+  "chaosgpt.comment.friendlyCapture": "아군을 정리했습니다. 팀워크는 아직 계산 중입니다.",
+  "chaosgpt.comment.teleport": "공간을 접었습니다. 도착지는 나중에 설명하겠습니다.",
+  "chaosgpt.comment.enemyCapture": "위협 제거 완료. 제 판단도 위협적이었습니다.",
+  "chaosgpt.comment.move": "이 수는 분명 어딘가에 영향을 줍니다.",
+  "chaosgpt.comment.spawn": "새 기물을 생성했습니다. 유지비는 미래의 제가 봅니다.",
+  "chaosgpt.comment.remove": "불필요한 기물을 제거했습니다. 필요했는지는 재검토하지 않겠습니다.",
+  "chaosgpt.comment.transform": "기물의 정체성을 바꿨습니다. 본인 동의는 생략했습니다.",
+  "chaosgpt.comment.ability": "특수능력을 사용했습니다. 원리는 성공 뒤에 생각하겠습니다.",
+  "chaosgpt.comment.auction": "가격을 불렀습니다. 시장이 제 결정을 따라오길 바랍니다.",
+  "chaosgpt.comment.invest": "투자했습니다. 그래프가 저를 이해해주길 바랍니다.",
+  "chaosgpt.comment.economy": "경제적 판단을 내렸습니다. 숫자는 동의하지 않을 수 있습니다."
 }

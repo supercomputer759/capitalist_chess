@@ -12,18 +12,7 @@
         return list[Math.floor(random() * list.length)];
     }
 
-    function chooseAction(candidates, personality = null, random = Math.random) {
-        if (!candidates.length)
-            return null;
-        const urgent = candidates.filter(action => action.urgent);
-        if (urgent.length)
-            return randomChoice(urgent, random);
-        const economic = candidates.filter(action => action.category === "economy");
-        if (economic.length && Number(personality?.economyChance) > 0 && random() < Number(personality.economyChance))
-            return randomChoice(economic, random);
-        const weights = personality?.actionWeights;
-        if (!weights)
-            return randomChoice(candidates, random);
+    function weightedChoice(candidates, weights, random) {
         const groups = new Map();
         for (const action of candidates) {
             const category = action.category || "other";
@@ -47,7 +36,31 @@
         return randomChoice(available.at(-1).actions, random);
     }
 
-    function start({state, config, personality = null, getCandidates, execute, endTurn, random = Math.random, wait = setTimeout}) {
+    function chooseAction(candidates, personality = null, random = Math.random) {
+        if (!candidates.length)
+            return null;
+        const urgent = candidates.filter(action => action.urgent);
+        if (urgent.length)
+            return randomChoice(urgent, random);
+        const economic = candidates.filter(action => action.category === "economy");
+        if (economic.length && Number(personality?.economyChance) > 0 && random() < Number(personality.economyChance))
+            return randomChoice(economic, random);
+        const weights = personality?.actionWeights;
+        if (!weights)
+            return randomChoice(candidates, random);
+        const decisionStyle = personality.decisionStyle;
+        if (personality.id === "chaosgpt" && decisionStyle && random() < decisionStyle.contextWeight) {
+            const available = candidates.filter(action => (Number(weights[action.category]) || 0) > 0);
+            if (available.length) {
+                const bestScore = Math.max(...available.map(action => Number(action.contextScore) || 0));
+                const shortlist = available.filter(action => (Number(action.contextScore) || 0) >= bestScore - 0.75);
+                return randomChoice(shortlist, random);
+            }
+        }
+        return weightedChoice(candidates, weights, random);
+    }
+
+    function start({state, config, personality = null, getCandidates, execute, endTurn, onAction, random = Math.random, wait = setTimeout}) {
         stop();
         if (!state?.started || state.gameOver || !config?.enabled || state.turn !== config.botColor)
             return false;
@@ -66,7 +79,15 @@
             const candidates = getCandidates();
             if (candidates.length) {
                 const action = chooseAction(candidates, personality, random);
-                execute(action);
+                if (action?.kind === "pass") {
+                    onAction?.(action, true);
+                    timer = null;
+                    endTurn();
+                    return;
+                }
+                const result = execute(action);
+                if (result)
+                    onAction?.(action, result);
             }
             actionIndex++;
             const delay = randomInt(config.minDelay, config.maxDelay, random);
@@ -84,7 +105,7 @@
         timer = null;
     }
 
-    root.ChaosAI = {start, stop, randomInt, chooseAction};
+    root.ChaosAI = {start, stop, randomInt, chooseAction, weightedChoice};
     if (typeof module !== "undefined")
         module.exports = root.ChaosAI;
 })(typeof window === "undefined" ? globalThis : window);

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const ChaosAI = require('../js/chaosAI.js');
 const PSYCHO = require('../js/psycho.js');
 const GAMBLER = require('../js/gambler.js');
+const CHAOSGPT = require('../js/chaosgpt.js');
 
 function harness(random = () => 0.5) {
     const state = {started: true, gameOver: false, turn: 'b'};
@@ -125,4 +126,41 @@ test('urgent cash recovery actions override personality weights', () => {
         {category: 'pieceSale', name: 'recover', urgent: true}
     ];
     assert.equal(ChaosAI.chooseAction(candidates, GAMBLER, () => 0.99).name, 'recover');
+});
+
+
+test('CHAOSGPT uses context 45 percent of the time and mixes the requested action weights', () => {
+    assert.deepEqual({...CHAOSGPT.actionWeights}, {
+        move: 10, teleport: 12, enemyCapture: 10, friendlyCapture: 8,
+        spawn: 10, remove: 8, transform: 8, ability: 12,
+        economy: 10, investment: 6, auction: 4, pass: 4
+    });
+    assert.equal(CHAOSGPT.decisionStyle.contextWeight, 0.45);
+    const actions = [
+        {category: 'move', name: 'random', contextScore: 0},
+        {category: 'enemyCapture', name: 'contextual', contextScore: 3}
+    ];
+    assert.equal(ChaosAI.chooseAction(actions, CHAOSGPT, () => 0).name, 'contextual');
+    assert.equal(ChaosAI.chooseAction(actions, CHAOSGPT, () => 0.99).name, 'contextual');
+});
+
+test('CHAOSGPT pass action ends its turn immediately', () => {
+    const state = {started: true, gameOver: false, turn: 'b'};
+    const timers = [];
+    let ended = 0;
+    let commented = 0;
+    ChaosAI.start({
+        state,
+        config: {enabled: true, botColor: 'b', minActions: 1, maxActions: 1, earlyEndChance: 0, minDelay: 1, maxDelay: 1},
+        personality: CHAOSGPT,
+        getCandidates: () => [{kind: 'pass', category: 'pass'}],
+        execute() { throw new Error('pass should not go through the board executor'); },
+        onAction: () => commented++,
+        endTurn: () => ended++,
+        random: () => 0.9,
+        wait: callback => (timers.push(callback), timers.length)
+    });
+    timers.shift()();
+    assert.equal(ended, 1);
+    assert.equal(commented, 1);
 });

@@ -1589,7 +1589,7 @@ function setupLobby() {
             const minDelay = Math.round(lobbyNumber("chaosMinDelay", 300, 0, 10000));
             state.chaosAI = {
                 enabled: true,
-                personality: ["psycho", "gambler"].includes(document.getElementById("chaosPersonality")?.value) ? document.getElementById("chaosPersonality").value : "crash",
+                personality: ["psycho", "gambler", "chaosgpt"].includes(document.getElementById("chaosPersonality")?.value) ? document.getElementById("chaosPersonality").value : "crash",
                 playerColor,
                 botColor: enemyColor(playerColor),
                 minActions: Math.min(maxActions, Math.round(lobbyNumber("chaosMinActions", 0, 0, 12))),
@@ -6837,9 +6837,10 @@ function buildSpecialShop() {
                                     window.ChaosAI?.start({
                                         state,
                                         config,
-                                        personality: config.personality === "psycho" ? window.PSYCHO : config.personality === "gambler" ? window.GAMBLER : null,
+                                        personality: config.personality === "psycho" ? window.PSYCHO : config.personality === "gambler" ? window.GAMBLER : config.personality === "chaosgpt" ? window.CHAOSGPT : null,
                                         getCandidates: chaosCandidates,
                                         execute: executeChaosAction,
+                                        onAction: config.personality === "chaosgpt" ? action => log(chaosCommentary(action), "gold") : null,
                                         endTurn: () => {
                                             state.chaosAIInternal = true;
                                             try { endTurn(); } finally { state.chaosAIInternal = false; }
@@ -6850,9 +6851,24 @@ function buildSpecialShop() {
                                 }
                                 window.scheduleChaosTurn = scheduleChaosTurn;
 
+                                function chaosCommentary(action) {
+                                    const key = action.kind === "pass" ? "chaosgpt.comment.pass"
+                                        : action.kind === "teleport" ? action.category === "friendlyCapture" ? "chaosgpt.comment.friendlyCapture" : "chaosgpt.comment.teleport"
+                                            : action.kind === "move" ? action.category === "enemyCapture" ? "chaosgpt.comment.enemyCapture" : "chaosgpt.comment.move"
+                                                : action.kind === "create" ? "chaosgpt.comment.spawn"
+                                                    : action.kind === "delete" || action.kind === "massDelete" ? "chaosgpt.comment.remove"
+                                                        : action.kind === "transform" ? "chaosgpt.comment.transform"
+                                                            : action.kind === "ability" ? "chaosgpt.comment.ability"
+                                                                : action.action === "auctionBid" ? "chaosgpt.comment.auction"
+                                                                    : action.action === "stockBuy" || action.action === "property" ? "chaosgpt.comment.invest"
+                                                                        : "chaosgpt.comment.economy";
+                                    return langText(key, key);
+                                }
+
                                 function chaosCandidates() {
                                     const psycho = state.chaosAI?.personality === "psycho";
                                     const gambler = state.chaosAI?.personality === "gambler";
+                                    const chaosgpt = state.chaosAI?.personality === "chaosgpt";
                                     const player = state.players[state.turn];
                                     const forecastTax = countTax(state.turn);
                                     const forecastUpkeep = window.EconomicExpansion.upkeep(state, state.turn);
@@ -6918,11 +6934,11 @@ function buildSpecialShop() {
                                     }
                                     const psychoAlly = pick(allySquares.filter(entry => !isKingLike(entry.unit)));
                                     const psychoEnemy = pick(enemySquares.filter(entry => !isKingLike(entry.unit)));
-                                    if (psycho && psychoAlly && safeUnits.some(entry => entry.unit.id !== psychoAlly.unit.id)) {
+                                    if ((psycho || chaosgpt) && psychoAlly && safeUnits.some(entry => entry.unit.id !== psychoAlly.unit.id)) {
                                         const attacker = pick(safeUnits.filter(entry => entry.unit.id !== psychoAlly.unit.id));
                                         result.push({kind: "teleport", category: "friendlyCapture", from: {r: attacker.r, c: attacker.c}, to: {r: psychoAlly.r, c: psychoAlly.c}});
                                     }
-                                    if (psycho && psychoEnemy && safeUnits.some(entry => entry.unit.id !== psychoEnemy.unit.id)) {
+                                    if ((psycho || chaosgpt) && psychoEnemy && safeUnits.some(entry => entry.unit.id !== psychoEnemy.unit.id)) {
                                         const attacker = pick(safeUnits.filter(entry => entry.unit.id !== psychoEnemy.unit.id));
                                         result.push({kind: "teleport", category: "enemyCapture", from: {r: attacker.r, c: attacker.c}, to: {r: psychoEnemy.r, c: psychoEnemy.c}});
                                     }
@@ -6963,7 +6979,9 @@ function buildSpecialShop() {
                                     const economy = [];
                                     const addEconomy = (action, category) => economy.push({
                                         kind: "economy",
-                                        category: gambler ? category : "economy",
+                                        category: gambler ? category : chaosgpt
+                                            ? category === "auctionBid" ? "auction" : ["stockInvestment", "propertyInvestment"].includes(category) ? "investment" : "economy"
+                                            : "economy",
                                         ...action
                                     });
                                     if (player.ap > 0 && economyFeature("labor")) {
@@ -7027,7 +7045,7 @@ function buildSpecialShop() {
                                             }
                                         }
                                     }
-                                    if (gambler && player.ap > 0) {
+                                    if ((gambler || chaosgpt) && player.ap > 0) {
                                         for (const entry of safeUnits)
                                             economy.push({kind: "economy", category: "pieceSale", action: "pieceSale", square: {r: entry.r, c: entry.c}});
                                         if (economyFeature("auction"))
@@ -7039,7 +7057,7 @@ function buildSpecialShop() {
                                                     continue;
                                                 const multiplier = 2 + Math.floor(Math.random() * 4);
                                                 const amount = Math.min(spendableCash, Math.max(minimum, Math.round(minimum * multiplier)));
-                                                economy.push({kind: "economy", category: "auctionBid", action: "auctionBid", id: auction.id, amount});
+                                                economy.push({kind: "economy", category: chaosgpt ? "auction" : "auctionBid", action: "auctionBid", id: auction.id, amount});
                                             }
                                     }
                                     if (player.ap > 0 && economyFeature("facilities") && homeSquares.length)
@@ -7049,7 +7067,7 @@ function buildSpecialShop() {
                                             if (window.WarfareRules.owned(state, state.turn, kind).length < limit && spendableCash >= price)
                                                 addEconomy({action: "facilityBuy", facility: kind, square: pick(homeSquares)}, "piecePurchase");
                                         }
-                                    if (gambler) {
+                                    if (gambler || chaosgpt) {
                                         result.push(...economy);
                                     } else {
                                         for (let i = 0; i < 3 && economy.length; i++)
@@ -7058,6 +7076,33 @@ function buildSpecialShop() {
                                     if (player.money < cashReserve && player.ap > 0)
                                         for (const entry of safeUnits)
                                             result.push({kind: "economy", category: "pieceSale", action: "pieceSale", square: {r: entry.r, c: entry.c}, urgent: true});
+                                    if (chaosgpt)
+                                        result.push({kind: "pass", category: "pass", contextScore: -.25});
+                                    const lastOpponentMove = state.lastMove?.color === enemyColor(state.chaosAI.botColor) ? state.lastMove : null;
+                                    for (const action of result) {
+                                        let score = (Number(window.CHAOSGPT.actionWeights[action.category]) || 0) / 20;
+                                        if (action.kind === "move" || action.kind === "teleport") {
+                                            const moving = state.board[action.from.r]?.[action.from.c];
+                                            const target = state.board[action.to.r]?.[action.to.c];
+                                            if (target) score += Math.min(4, Math.max(0, pieceScore(target)) / 220);
+                                            if (!target && action.kind === "teleport") score -= .35;
+                                            if (lastOpponentMove && action.to.r === lastOpponentMove.tr && action.to.c === lastOpponentMove.tc && target?.color !== state.chaosAI.botColor) score += 3;
+                                            if (moving) {
+                                                const board = cloneBoard();
+                                                board[action.to.r][action.to.c] = {...moving, moved: true};
+                                                board[action.from.r][action.from.c] = null;
+                                                if (isKingInCheck(enemyColor(state.chaosAI.botColor), board)) score += 2.5;
+                                                if (isKingInCheck(state.chaosAI.botColor, board)) score -= 4;
+                                            }
+                                        } else if (action.kind === "delete") {
+                                            score -= Math.max(0, pieceScore(state.board[action.at.r]?.[action.at.c])) / 300;
+                                        } else if (action.kind === "create") {
+                                            score += 1.5 - pieceTax(action.type) / 180;
+                                        } else if (action.category === "investment" && player.money < cashReserve * 1.5) {
+                                            score -= 1.5;
+                                        }
+                                        action.contextScore = score;
+                                    }
                                     return result;
                                 }
 

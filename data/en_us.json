@@ -859,5 +859,17 @@
   "trade.outgoing": "Sent offer",
   "trade.observing": "Trade offer",
   "trade.timeLeft": "{seconds}s remaining",
-  "trade.pieceUnavailable": "Piece changed"
+  "trade.pieceUnavailable": "Piece changed",
+  "chaosgpt.comment.pass": "Analysis: doing nothing seems maximally confusing.",
+  "chaosgpt.comment.friendlyCapture": "Ally removed. Teamwork is still being calculated.",
+  "chaosgpt.comment.teleport": "Space folded. I will explain the destination later.",
+  "chaosgpt.comment.enemyCapture": "Threat removed. My judgment was also threatening.",
+  "chaosgpt.comment.move": "This move definitely affects something somewhere.",
+  "chaosgpt.comment.spawn": "Piece created. Future me can handle the upkeep.",
+  "chaosgpt.comment.remove": "Unneeded piece removed. I will not revisit whether it was needed.",
+  "chaosgpt.comment.transform": "Piece identity changed. Consent was omitted.",
+  "chaosgpt.comment.ability": "Ability used. I will figure out why after it works.",
+  "chaosgpt.comment.auction": "Bid submitted. The market should follow my lead.",
+  "chaosgpt.comment.invest": "Investment made. I hope the chart understands me.",
+  "chaosgpt.comment.economy": "Economic decision made. The numbers may disagree."
 }
