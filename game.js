@@ -6985,7 +6985,8 @@ function buildSpecialShop() {
                                         squares.forEach(square => square.classList.remove("chaos-action-highlight", "chaos-action-origin"));
                                     }, 1500);
 
-                                    const notable = ["create", "clone", "transform", "massDelete", "ability"].includes(action.kind) ||
+                                    const notable = action.checkmate || action.kingCapture || action.kingCheatEscape || action.forcedMate ||
+                                        ["create", "clone", "transform", "massDelete", "ability", "breakCheck"].includes(action.kind) ||
                                         (action.kind === "economy" && ["pieceBuy", "specialBuy", "facilityBuy"].includes(action.action));
                                     if (notable) {
                                         const location = action.at || action.square;
@@ -7004,7 +7005,9 @@ function buildSpecialShop() {
                                                     : action.kind === "clone" ? "chaos.evolution.clone"
                                                     : action.kind === "delete" || action.kind === "massDelete" ? "chaosgpt.comment.remove"
                                                         : action.kind === "transform" ? "chaosgpt.comment.transform"
-                                                            : action.kind === "ability" ? "chaosgpt.comment.ability"
+                                                            : action.kind === "kingCapture" ? "chaos.checkmate"
+                                                                : action.kind === "breakCheck" ? "chaos.checkBreak"
+                                                                    : action.kind === "ability" ? "chaosgpt.comment.ability"
                                                                 : action.action === "auctionBid" ? "chaosgpt.comment.auction"
                                                                     : action.action === "stockBuy" || action.action === "property" ? "chaosgpt.comment.invest"
                                                                         : "chaosgpt.comment.economy";
@@ -7050,9 +7053,15 @@ function buildSpecialShop() {
                                             else
                                                 allySquares.push({r, c, unit});
                                             if (unit.color === state.chaosAI?.botColor)
-                                                for (const target of legalMovesFor(r, c))
-                                                    if (!isKingLike(state.board[target.r]?.[target.c]))
-                                                        moves.push({kind: "move", category: gambler ? "move" : state.board[target.r]?.[target.c] ? "enemyCapture" : "move", from: {r, c}, to: target});
+                                                for (const target of legalMovesFor(r, c)) {
+                                                    const victim = state.board[target.r]?.[target.c];
+                                                    if (isKingLike(victim)) {
+                                                        if (victim.color !== unit.color)
+                                                            moves.push({kind: "move", category: "enemyCapture", from: {r, c}, to: target, kingCapture: true, urgent: true});
+                                                    } else {
+                                                        moves.push({kind: "move", category: gambler ? "move" : victim ? "enemyCapture" : "move", from: {r, c}, to: target});
+                                                    }
+                                                }
                                             if (unit.specialId && unit.color === state.chaosAI?.botColor && !isKingLike(unit) && operationalSpecialAt(r, c, unit)) {
                                                 const def = specialDef(unit.specialId);
                                                 for (const ability of def?.abilities || [])
@@ -7245,6 +7254,110 @@ function buildSpecialShop() {
                                             result.push({kind: "economy", category: "pieceSale", action: "pieceSale", square: {r: entry.r, c: entry.c}, urgent: true});
                                     if (chaosgpt)
                                         result.push({kind: "pass", category: "pass", contextScore: -.25});
+                                    const botColor = state.chaosAI.botColor;
+                                    const boardAfterAction = action => {
+                                        if (action.kind === "move")
+                                            return window.ChessRules.simulate(
+                                                state,
+                                                action.from,
+                                                action.to,
+                                                isRangedCapture(state.board[action.from.r]?.[action.from.c], action.to)
+                                            );
+                                        if (action.kind === "teleport") {
+                                            const next = cloneBoard();
+                                            next[action.to.r][action.to.c] = {...next[action.from.r][action.from.c], moved: true};
+                                            next[action.from.r][action.from.c] = null;
+                                            return next;
+                                        }
+                                        return null;
+                                    };
+                                    const checked = isKingInCheck(botColor, state.board);
+                                    if (checked) {
+                                        const safeEvasions = moves.filter(action => {
+                                            if (action.kingCapture)
+                                                return false;
+                                            const next = boardAfterAction(action);
+                                            return next && !isKingInCheck(botColor, next);
+                                        });
+                                        for (const action of safeEvasions)
+                                            result.push({...action, urgent: true, checkEscape: true});
+                                        if (!safeEvasions.length) {
+                                            const king = findKing(botColor);
+                                            if (king)
+                                                for (const target of safeSquares) {
+                                                    if (isKingLike(state.board[target.r][target.c]))
+                                                        continue;
+                                                    const action = {
+                                                        kind: "teleport",
+                                                        category: "teleport",
+                                                        from: king,
+                                                        to: target,
+                                                        kingCheatEscape: true,
+                                                        urgent: true
+                                                    };
+                                                    const next = boardAfterAction(action);
+                                                    if (next && !isKingInCheck(botColor, next))
+                                                        result.push(action);
+                                                }
+                                            if (!result.some(action => action.kingCheatEscape)) {
+                                                const attackers = enemySquares.filter(entry =>
+                                                    pseudoMoves(entry.r, entry.c, state.board, true)
+                                                        .some(target => target.r === king?.r && target.c === king?.c) &&
+                                                    !isKingLike(entry.unit)
+                                                ).map(entry => ({r: entry.r, c: entry.c}));
+                                                const next = cloneBoard();
+                                                for (const target of attackers)
+                                                    next[target.r][target.c] = null;
+                                                if (attackers.length && !isKingInCheck(botColor, next))
+                                                    result.push({kind: "breakCheck", category: "ability", targets: attackers, urgent: true});
+                                            }
+                                            if (!result.some(action => action.checkEscape || action.kingCheatEscape || action.kind === "breakCheck" || action.kingCapture)) {
+                                                const enemyKing = findKing(enemyColor(botColor));
+                                                if (enemyKing)
+                                                    result.push({kind: "kingCapture", category: "enemyCapture", at: enemyKing, forcedMate: true, urgent: true});
+                                            }
+                                        }
+                                    }
+                                    for (const action of moves) {
+                                        if (action.kingCapture)
+                                            continue;
+                                        const next = boardAfterAction(action);
+                                        if (!next || !isKingInCheck(enemyColor(botColor), next))
+                                            continue;
+                                        const opponent = enemyColor(botColor);
+                                        let hasEscape = false;
+                                        const previousBoard = state.board;
+                                        const previousEnPassant = state.enPassant;
+                                        state.board = next;
+                                        state.enPassant = null;
+                                        try {
+                                            for (let r = 0; r < 8 && !hasEscape; r++)
+                                                for (let c = 0; c < 8 && !hasEscape; c++) {
+                                                    const unit = state.board[r][c];
+                                                    if (!unit || unit.color !== opponent)
+                                                        continue;
+                                                    for (const target of legalMovesFor(r, c)) {
+                                                        if (isKingLike(state.board[target.r]?.[target.c]))
+                                                            continue;
+                                                        const reply = window.ChessRules.simulate(state, {r, c}, target, false);
+                                                        if (!isKingInCheck(opponent, reply)) {
+                                                            hasEscape = true;
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                        } finally {
+                                            state.board = previousBoard;
+                                            state.enPassant = previousEnPassant;
+                                        }
+                                        if (!hasEscape)
+                                            result.push({...action, urgent: true, checkmate: true});
+                                    }
+                                    if (checked) {
+                                        const emergency = result.filter(action => action.kingCapture || action.checkEscape || action.kingCheatEscape || action.kind === "breakCheck");
+                                        if (emergency.length)
+                                            result.splice(0, result.length, ...emergency);
+                                    }
                                     const contextMemory = state.chaosAI.memory?.byColor?.[state.chaosAI.botColor] || {};
                                     const lastOpponentAction = contextMemory.opponentActions?.at(-1) || null;
                                     const recentCategories = (contextMemory.actions || []).slice(-4).map(item => item.category).filter(Boolean);
@@ -7340,14 +7453,37 @@ function buildSpecialShop() {
                                     const before = {w: countKings("w"), b: countKings("b")};
                                     let label = "혼돈 행동";
                                     let capturedOpponent = false;
-                                    if (action.kind === "move" || action.kind === "teleport") {
+                                    if (action.kind === "kingCapture") {
+                                        const victim = state.board[action.at?.r]?.[action.at?.c];
+                                        if (!action.forcedMate || !isKingInCheck(state.chaosAI.botColor, state.board) ||
+                                            !victim || victim.color === state.chaosAI.botColor || !isKingLike(victim))
+                                            return false;
+                                        capturedOpponent = true;
+                                        state.board[action.at.r][action.at.c] = null;
+                                        label = "체크 탈출 불가 · 상대 킹 강제 포획";
+                                    } else if (action.kind === "breakCheck") {
+                                        const beforeBoard = cloneBoard();
+                                        for (const target of action.targets || []) {
+                                            const victim = state.board[target.r]?.[target.c];
+                                            if (victim && victim.color !== state.chaosAI.botColor && !isKingLike(victim))
+                                                state.board[target.r][target.c] = null;
+                                        }
+                                        if (!isKingInCheck(state.chaosAI.botColor, state.board)) {
+                                            label = "체크 위협 강제 제거";
+                                        } else {
+                                            state.board = beforeBoard;
+                                            return false;
+                                        }
+                                    } else if (action.kind === "move" || action.kind === "teleport") {
                                         const {from, to} = action;
                                         const moving = state.board[from.r]?.[from.c];
                                         if (!moving)
                                             return false;
                                         const captured = state.board[to.r]?.[to.c];
                                         capturedOpponent = Boolean(captured && captured.color !== moving.color);
-                                        if (isKingLike(captured) || (action.kind === "teleport" && isKingLike(moving)))
+                                        if ((isKingLike(captured) && !action.kingCapture) ||
+                                            (action.kind === "teleport" && isKingLike(moving) && !action.kingCheatEscape) ||
+                                            (action.kingCheatEscape && (!isKingLike(moving) || !isKingInCheck(moving.color, state.board))))
                                             return false;
                                         state.board[to.r][to.c] = {...moving, moved: true};
                                         state.board[from.r][from.c] = null;

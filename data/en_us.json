@@ -15,6 +15,8 @@
   "chaos.aiVsAI": "AI vs AI spectator",
   "chaos.whiteAI": "White AI personality",
   "chaos.blackAI": "Black AI personality",
+  "chaos.checkBreak": "Forced removal of the checking threat",
+  "chaos.checkmate": "No check escape: the opposing king was forcibly captured",
   "chaos.unlimited": "Unlimited action chain (100 action safety cap per turn)",
   "chaos.evolution.clone": "A piece was cloned.",
   "chaos.playerSide": "Your side",

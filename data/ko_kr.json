@@ -15,6 +15,8 @@
   "chaos.aiVsAI": "AI vs AI 관전",
   "chaos.whiteAI": "백 AI 성향",
   "chaos.blackAI": "흑 AI 성향",
+  "chaos.checkBreak": "체크 위협을 강제로 제거했습니다",
+  "chaos.checkmate": "체크 탈출이 막혀 상대 킹을 강제 포획했습니다",
   "chaos.unlimited": "무제한 행동 연쇄 (턴당 안전 상한 100)",
   "chaos.evolution.clone": "기물을 복제했습니다.",
   "chaos.playerSide": "내 진영",
