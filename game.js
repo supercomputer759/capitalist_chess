@@ -6967,6 +6967,11 @@ function buildSpecialShop() {
                                     const createSquare = pick(createOptions);
                                     if (createSquare && types.length)
                                         result.push({kind: "create", category: "spawn", at: createSquare, color: state.chaosAI.botColor, type: types[Math.floor(Math.random() * types.length)]});
+                                    if (chaosgpt) {
+                                        const ownKing = pick(botUnits.filter(entry => isKingLike(entry.unit)));
+                                        if (ownKing)
+                                            result.push({kind: "kingChaos", category: "remove", at: {r: ownKing.r, c: ownKing.c}});
+                                    }
                                     const ability = pick(abilities);
                                     if (ability) result.push(ability);
                                     const creditTermsForAI = gambler && hasCreditLine() ? creditTerms(state.turn) : {};
@@ -7182,7 +7187,10 @@ function buildSpecialShop() {
                                         if (!removed) return false;
                                         label = `PSYCHO 대량 파괴 · ${removed}개 제거`;
                                     } else if (action.kind === "kingChaos") {
-                                        return false;
+                                        const victim = state.board[action.at.r]?.[action.at.c];
+                                        if (state.chaosAI?.personality !== "chaosgpt" || !victim || victim.color !== state.chaosAI.botColor || !isKingLike(victim)) return false;
+                                        state.board[action.at.r][action.at.c] = null;
+                                        label = `${pieceName(victim)} sacrificed`;
                                     } else if (action.kind === "create") {
                                         const target = state.board[action.at.r]?.[action.at.c];
                                         const createsKing = action.type === "k" || (SpecialPieces.get(action.type) && isKingLike({type: "special", specialId: action.type}));

@@ -25,7 +25,7 @@
             mixEconomicActions: true,
             allowIllegalMoves: true,
             allowFriendlyCapture: true,
-            allowSelfKingCapture: false,
+            allowSelfKingCapture: true,
             preferVariety: true
         }),
         decisionStyle: Object.freeze({contextWeight: 0.45, randomnessWeight: 0.55, reconsiderAfterEachAction: true})

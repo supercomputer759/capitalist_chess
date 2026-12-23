@@ -136,6 +136,7 @@ test('CHAOSGPT uses context 45 percent of the time and mixes the requested actio
         economy: 10, investment: 6, auction: 4, pass: 4
     });
     assert.equal(CHAOSGPT.decisionStyle.contextWeight, 0.45);
+    assert.equal(CHAOSGPT.personality.allowSelfKingCapture, true);
     const actions = [
         {category: 'move', name: 'random', contextScore: 0},
         {category: 'enemyCapture', name: 'contextual', contextScore: 3}
