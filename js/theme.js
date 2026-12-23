@@ -23,7 +23,7 @@
             if (labelNode) {
                 labelNode.textContent = label;
                 button.querySelector("[data-theme-icon]").textContent = dark ? "☀️" : "🌙";
-            } else button.textContent = `${dark ? "☀️" : "🌙"} ${label}`;
+            } else button.textContent = dark ? "☀️" : "🌙";
         }
     }
 

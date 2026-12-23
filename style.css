@@ -4067,3 +4067,52 @@ footer {
     .trade-compose { grid-template-columns: 1fr; }
     .trade-piece-picker { min-height: 60px; max-height: 150px; }
 }
+
+/* 다크 모드에서는 기본 라이트 카드 배경도 함께 덮어쓴다. */
+:root[data-theme="dark"] .lobby-screen {
+    background: radial-gradient(circle at 50% 10%, #303638, #171a1c 72%);
+}
+:root[data-theme="dark"] :is(.lobby-card, .lobby-mode, .lobby-footer, .player-card, .turn-card, .panel, .economy-preset-panel, .economy-item, .expansion-panel, .trade-offer, .trade-offer-chip, .news, .property-card, .piece-info-card) {
+    background-color: #252a2d !important;
+    color: var(--text);
+    border-color: var(--line);
+}
+:root[data-theme="dark"] .lobby-mode.active {
+    background: #323a3d !important;
+    border-color: var(--gold);
+}
+:root[data-theme="dark"] .player-card.active {
+    background: #302c20 !important;
+    border-color: var(--gold);
+}
+:root[data-theme="dark"] :is(.chaos-settings, .lobby-settings, .lobby-rules, .lobby-economy-settings, .warfare-settings) {
+    background-color: var(--panel-2) !important;
+    color: var(--text);
+    border-color: var(--line);
+}
+:root[data-theme="dark"] .lobby-content {
+    color: var(--text);
+}
+:root[data-theme="dark"] .lobby-footer {
+    border-top-color: var(--line);
+}
+:root[data-theme="dark"] .engine-pill.online {
+    background: #24372a;
+    border-color: #456b50;
+}
+:root[data-theme="dark"] :is(.lobby-mode, .lobby-card, .player-card, .turn-card, .panel) :is(h1, h2, h3, strong, label, p, span) {
+    color: inherit;
+}
+.lobby-theme-toggle {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+.audio-controls .theme-toggle {
+    width: 34px;
+    min-width: 34px;
+    height: 30px;
+    padding: 2px;
+    font-size: 16px;
+    line-height: 1;
+}
