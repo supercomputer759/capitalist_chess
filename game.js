@@ -7453,6 +7453,9 @@ function buildSpecialShop() {
                                     }
                                     const countKings = color => state.board.flat().filter(unit => unit?.color === color && isKingLike(unit)).length;
                                     const before = {w: countKings("w"), b: countKings("b")};
+                                    const beforeKings = state.board.flatMap((row, r) => row.map((unit, c) =>
+                                        unit && isKingLike(unit) ? {r, c} : null).filter(Boolean));
+                                    let kingLossKind = null;
                                     let label = "혼돈 행동";
                                     let capturedOpponent = false;
                                     if (action.kind === "kingCapture") {
@@ -7461,6 +7464,7 @@ function buildSpecialShop() {
                                             !victim || victim.color === state.chaosAI.botColor || !isKingLike(victim))
                                             return false;
                                         capturedOpponent = true;
+                                        kingLossKind = "captured";
                                         state.board[action.at.r][action.at.c] = null;
                                         label = "체크 탈출 불가 · 상대 킹 강제 포획";
                                     } else if (action.kind === "breakCheck") {
@@ -7487,6 +7491,8 @@ function buildSpecialShop() {
                                             (action.kind === "teleport" && isKingLike(moving) && !action.kingCheatEscape) ||
                                             (action.kingCheatEscape && (!isKingLike(moving) || !isKingInCheck(moving.color, state.board))))
                                             return false;
+                                        if (captured && isKingLike(captured) && action.kingCapture)
+                                            kingLossKind = "captured";
                                         state.board[to.r][to.c] = {...moving, moved: true};
                                         state.board[from.r][from.c] = null;
                                         label = action.kind === "teleport" ? "순간이동" : "불법 이동";
@@ -7527,6 +7533,7 @@ function buildSpecialShop() {
                                         const victim = state.board[action.at.r]?.[action.at.c];
                                         if (state.chaosAI?.personality !== "chaosgpt" || !victim || victim.color !== state.chaosAI.botColor || !isKingLike(victim)) return false;
                                         state.board[action.at.r][action.at.c] = null;
+                                        kingLossKind = "removed";
                                         label = `${pieceName(victim)} sacrificed`;
                                     } else if (action.kind === "create") {
                                         const target = state.board[action.at.r]?.[action.at.c];
@@ -7547,6 +7554,8 @@ function buildSpecialShop() {
                                         const replacement = SpecialPieces.get(type)
                                             ? {...specialPiece(type, currentUnit.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
                                             : piece(type, currentUnit.color);
+                                        if (isKingLike(currentUnit) && !isKingLike(replacement))
+                                            kingLossKind = "replaced";
                                         state.board[action.at.r][action.at.c] = replacement;
                                         label = `${pieceName(currentUnit)} → ${pieceName(replacement)} 변환`;
                                     } else if (action.kind === "ability") {
@@ -7593,7 +7602,22 @@ function buildSpecialShop() {
                                     for (const color of ["w", "b"])
                                         if (before[color] > 0 && after[color] === 0) {
                                             window.ChaosAI?.stop();
-                                            finishGame(enemyColor(color), `${sideName(color)} 킹이 혼돈 행동으로 사라졌습니다.`, "gameOver.chaosKingLost", {side: color});
+                                            const replaced = beforeKings.some(({r, c}) => {
+                                                const unit = state.board[r]?.[c];
+                                                return unit && unit.color === color && !isKingLike(unit);
+                                            });
+                                            const outcome = kingLossKind || (replaced ? "replaced" : "removed");
+                                            const reasonKey = outcome === "captured"
+                                                ? "gameOver.chaosKingCaptured"
+                                                : outcome === "replaced"
+                                                    ? "gameOver.chaosKingReplaced"
+                                                    : "gameOver.chaosKingRemoved";
+                                            const fallback = outcome === "captured"
+                                                ? `${sideName(color)} 킹이 혼돈 행동으로 포획됐습니다.`
+                                                : outcome === "replaced"
+                                                    ? `${sideName(color)} 킹이 혼돈 행동으로 다른 기물로 교체됐습니다.`
+                                                    : `${sideName(color)} 킹이 혼돈 행동으로 제거됐습니다.`;
+                                            finishGame(enemyColor(color), fallback, reasonKey, {side: color});
                                             return true;
                                         }
                                     if (action.kind !== "move" && action.kind !== "teleport")
