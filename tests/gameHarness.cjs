@@ -82,7 +82,7 @@ function env() {
     };
     vm.createContext(sandbox);
     for (
-        const p of['js/movementHandlers.js', 'js/abilityHandlers.js', 'js/stockfishPositionAdapter.js', 'js/economyExpansion.js', 'js/economyExpansionUI.js', 'js/tradeUI.js']
+        const p of['js/movementHandlers.js', 'js/abilityHandlers.js', 'js/stockfishPositionAdapter.js', 'js/stockfishEvaluation.js', 'js/economyExpansion.js', 'js/economyExpansionUI.js', 'js/tradeUI.js']
     ) 
         vm.runInContext(read(p), sandbox);
     sandbox.runAbility = window.runAbility;

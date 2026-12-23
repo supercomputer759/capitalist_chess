@@ -353,6 +353,7 @@ function gameVM() {
         }
     };
     vm.createContext(sandbox);
+    vm.runInContext(read('js/stockfishEvaluation.js'), sandbox);
     vm.runInContext(read('game.js').replace(/init\(\);\s*$/, ''), sandbox);
     vm.runInContext(
         'render=()=>{};log=()=>{};renderTurnTimer=()=>{};buildShop=()=>{};startTurnTime' +

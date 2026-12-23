@@ -58,6 +58,7 @@ function environment(role = null) {
         }
     };
     vm.createContext(sandbox);
+    vm.runInContext(read('js/stockfishEvaluation.js'), sandbox);
     vm.runInContext(read('js/specialPieceArt.js'), sandbox);
     vm.runInContext(read('game.js').replace(/init\(\);\s*$/, ''), sandbox);
     vm.runInContext(read('js/pieceInfo.js'), sandbox);

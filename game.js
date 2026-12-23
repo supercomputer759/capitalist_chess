@@ -95,25 +95,7 @@ const CFG = {
 };
 const CLOCK_INITIAL_SECONDS = 900;
 let orbitalTargetCancel = null;
-const ENGINE_EVAL_CONFIG = {
-    depth: 10,
-    multiPV: 3,
-    confidenceMinimum: 0.6,
-    brilliantBonus: 600,
-    bestBonus: 300,
-    excellentBonus: 180,
-    goodBonus: 100,
-    interestingBonus: 40,
-    bestMaxLoss: 25,
-    goodMaxLoss: 35,
-    brilliantMaxLoss: 25,
-    excellentMaxLoss: 35,
-    goodMaxLoss: 80,
-    interestingMaxLoss: 140,
-    inaccuracyMaxLoss: 220,
-    mistakeMaxLoss: 450,
-    tacticalGain: 80
-};
+const ENGINE_EVAL_CONFIG = window.StockfishEvaluation.config;
 
 // Wikipedia/Wikimedia의 원본 SVG를 직접 사용한다. 백은 light(l), 흑은 classic dark(d) SVG를
 // 사용해 기존 흑/백 색감을 유지한다.
@@ -294,7 +276,9 @@ const state = {
     specialRestockTurn: 0,
     engineRevision: 0,
     engineMoveSerial: 0,
-    engineAwarded: new Set()
+    engineAwarded: new Set(),
+    enginePending: new Set(),
+    engineEvaluated: new Set()
 };
 
 function loadAudioSettings() {
@@ -1259,7 +1243,7 @@ window.cheat = {
     excellent(bonus = 0) {
         this.effect("excellent", bonus);
     },
-    good(bonus = ENGINE_EVAL_CONFIG.goodBonus) {
+    good(bonus = ENGINE_EVAL_CONFIG.economy.bonuses.good) {
         this.effect("good", bonus);
     },
     inaccuracy() {
@@ -7696,12 +7680,12 @@ function buildSpecialShop() {
                                     const rows = [];
                                     for (const test of window.stockfishTestPositions) {
                                         const best = await stockfish.analyze(test.fen, {
-                                            depth: ENGINE_EVAL_CONFIG.depth,
+                                            movetime: ENGINE_EVAL_CONFIG.analysisTimeMs.tactical,
                                             timeout: 20000
                                         });
                                         const played = await stockfish.analyze(test.fen, {
                                             moves: [test.move],
-                                            depth: ENGINE_EVAL_CONFIG.depth,
+                                            movetime: ENGINE_EVAL_CONFIG.analysisTimeMs.tactical,
                                             timeout: 20000
                                         });
                                         const bestScore = normalizeScoreToColor(best.score, "w", "w"),
@@ -7775,182 +7759,10 @@ function buildSpecialShop() {
                                     next[from.r][from.c] = null;
                                     return !isKingInCheck(mover, next);
                                 }
-                                function standardLegalMoveCount(board, color) {
-                                    let count = 0;
-                                    for (let r = 0; r < 8; r++)
-                                        for (let c = 0; c < 8; c++) {
-                                            const p = board
-                                                ?.[r]
-                                                    ?.[c];
-                                            if (!p || p.color !== color)
-                                                continue;
-                                            for (const target of pseudoMoves(r, c, board, false)) {
-                                                if (
-                                                    board[target.r]
-                                                        ?.[target.c]
-                                                            ?.type === "k"
-                                                )
-                                                    continue;
-                                                const next = cloneBoard(board);
-                                                next[target.r][target.c] = {
-                                                    ...p,
-                                                    moved: true
-                                                };
-                                                next[r][c] = null;
-                                                if (!isKingInCheck(color, next))
-                                                    count++;
-                                                }
-                                            }
-                                    return count;
-                                }
-                                function isForcedMovePosition(board, color) {
-                                    return standardLegalMoveCount(board, color) === 1;
-                                }
-                                function legacyClassifyMove(context, before, after) {
-                                    const loss = Math.max(0, before - after),
-                                        gain = after - before,
-                                        best = context.standardLegal && after !== null && String(
-                                            context.bestmove || ""
-                                        ).toLowerCase() === String(context.uci || "").toLowerCase();
-                                    if (isBrilliantMove({
-                                        context,
-                                        before,
-                                        after,
-                                        loss,
-                                        gain,
-                                        best
-                                    }))
-                                        return {
-                                            key: "brilliant",
-                                            bonus: ENGINE_EVAL_CONFIG.brilliantBonus,
-                                            label: langText("grade.brilliant", "!! 탁월수")
-                                        };
-                                    if (best)
-                                        return {
-                                            key: "best",
-                                            bonus: ENGINE_EVAL_CONFIG.bestBonus,
-                                            label: langText("grade.best", "! 최선수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.bestMaxLoss)
-                                        return {
-                                            key: "good",
-                                            bonus: ENGINE_EVAL_CONFIG.goodBonus,
-                                            label: langText("grade.good", "좋은 수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.goodMaxLoss)
-                                        return {
-                                            key: "good",
-                                            bonus: ENGINE_EVAL_CONFIG.goodBonus,
-                                            label: langText("grade.goodMarked", "✓ 좋은 수")
-                                        };
-                                    return {
-                                        key: "normal",
-                                        bonus: 0,
-                                        label: langText("grade.normal", "일반 수")
-                                    };
-                                }
-                                function isBrilliantMove({context, after, gain, best}) {
-                                    const sacrifice = context.moverMaterialDelta < 0 && context.movingMaterial > context.capturedMaterial && !context.freeCapture;
-                                    return context.confidence >= .75 && (best || context.centipawnLoss <= 10) && sacrifice && gain >= ENGINE_EVAL_CONFIG.tacticalGain;
-                                }
-                                function legacyStockfishGrade(result, context, loss) {
-                                    const best = String(context.bestmove || "").toLowerCase() === String(
-                                        context.uci || ""
-                                    ).toLowerCase();
-                                    if (result.key === "brilliant")
-                                        return {label: "Brilliant", annotation: "!!"};
-                                    if (best)
-                                        return {label: "Great", annotation: "!"};
-                                    if (result.key === "best")
-                                        return {
-                                            label: loss <= 25
-                                                ? "Best"
-                                                : "Excellent",
-                                            annotation: ""
-                                        };
-                                    if (result.key === "good")
-                                        return {label: "Good", annotation: ""};
-                                    if (loss <= 150)
-                                        return {label: "Inaccuracy", annotation: "?!"};
-                                    if (loss <= 300)
-                                        return {label: "Mistake", annotation: "?"};
-                                    return {label: "Blunder", annotation: "??"};
-                                }
-                                function classifyMove(context, before, after) {
-                                    const loss = Math.max(0, before - after),
-                                        gain = after - before,
-                                        best = context.standardLegal && after !== null && String(
-                                            context.bestmove || ""
-                                        ).toLowerCase() === String(context.uci || "").toLowerCase();
-                                    if (context.forced)
-                                        return {
-                                            key: "forced",
-                                            bonus: 0,
-                                            label: langText("grade.forced", "강제수")
-                                        };
-                                    if (isBrilliantMove({
-                                        context,
-                                        before,
-                                        after,
-                                        loss,
-                                        gain,
-                                        best
-                                    }))
-                                        return {
-                                            key: "brilliant",
-                                            bonus: ENGINE_EVAL_CONFIG.brilliantBonus,
-                                            label: langText("grade.brilliant", "!! 탁월수")
-                                        };
-                                    if (best)
-                                        return {
-                                            key: "great",
-                                            bonus: ENGINE_EVAL_CONFIG.bestBonus,
-                                            label: langText("grade.great", "! 훌륭한 수")
-                                        };
-                                    if (context.bestCandidateRank > 0 && loss <= ENGINE_EVAL_CONFIG.goodMaxLoss)
-                                        return {
-                                            key: "excellent",
-                                            bonus: ENGINE_EVAL_CONFIG.excellentBonus,
-                                            label: langText("grade.excellent", "아주 좋은 수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.excellentMaxLoss)
-                                        return {
-                                            key: "excellent",
-                                            bonus: ENGINE_EVAL_CONFIG.excellentBonus,
-                                            label: langText("grade.excellent", "아주 좋은 수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.goodMaxLoss)
-                                        return {
-                                            key: "good",
-                                            bonus: ENGINE_EVAL_CONFIG.goodBonus,
-                                            label: langText("grade.good", "좋은 수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.interestingMaxLoss)
-                                        return {
-                                            key: "interesting",
-                                            bonus: ENGINE_EVAL_CONFIG.interestingBonus,
-                                            label: langText("grade.interesting", "!? 흥미로운 수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.inaccuracyMaxLoss)
-                                        return {
-                                            key: "inaccuracy",
-                                            bonus: 0,
-                                            label: langText("grade.inaccuracy", "?! 부정확한 수")
-                                        };
-                                    if (loss <= ENGINE_EVAL_CONFIG.mistakeMaxLoss)
-                                        return {
-                                            key: "mistake",
-                                            bonus: 0,
-                                            label: langText("grade.mistake", "? 실수")
-                                        };
-                                    return {
-                                        key: "blunder",
-                                        bonus: 0,
-                                        label: langText("grade.blunder", "?? 블런더")
-                                    };
-                                }
-                                function stockfishGrade(result, context, loss) {
+                                function stockfishGrade(key) {
                                     const grades = {
+                                        book: ["Book", langText("grade.book", "BOOK"), "BOOK"],
+                                        best: ["Best", langText("grade.best", "최선수"), ""],
                                         forced: [
                                             "Forced",
                                             langText("grade.forced", "강제수"),
@@ -8002,8 +7814,8 @@ function buildSpecialShop() {
                                             ""
                                         ]
                                     };
-                                    const [label, display, annotation] = grades[result.key] || grades.unrated;
-                                    return {label, display, annotation};
+                                    const [label, display, annotation] = grades[key] || grades.unrated;
+                                    return {key, label, display, annotation};
                                 }
                                 function annotateMoveLog(context, symbol) {
                                     if (!context.moveLogEl || !symbol)
@@ -8012,6 +7824,15 @@ function buildSpecialShop() {
                                         context.moveLogEl.textContent += ` ${symbol}`;
                                     }
                                 const MOVE_GRADE_VFX = {
+                                    book: {
+                                        className: "book",
+                                        title: "OPENING BOOK",
+                                        symbol: "BOOK",
+                                        duration: 900,
+                                        particles: 2,
+                                        defaultBonus: 0,
+                                        variants: ["pulse", "sweep"]
+                                    },
                                     brilliant: {
                                         className: "brilliant",
                                         title: "BRILLIANT",
@@ -8287,7 +8108,27 @@ function buildSpecialShop() {
                                     log(langText("log.unrated", "수 평가: 미평가 · Stockfish 분석을 완료하지 못했습니다."));
                                     render();
                                 }
+                                function isOpeningBookMove(context, beforePosition) {
+                                    const initialFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+                                    return Boolean(
+                                        context.beforeRules?.standardSetup &&
+                                        beforePosition.fen === initialFen &&
+                                        ["e2e4", "d2d4", "g1f3", "c2c4"].includes(String(context.uci || "").toLowerCase())
+                                    );
+                                }
                                 async function evaluateMoveWithStockfish(context) {
+        if (!context?.moveId || state.enginePending.has(context.moveId) || state.engineAwarded.has(context.moveId) || state.engineEvaluated.has(context.moveId))
+                                        return;
+                                    state.enginePending.add(context.moveId);
+                                    try {
+                                        await evaluateMoveWithStockfishRequest(context);
+                if (state.positionEval?.moveId === context.moveId)
+                    state.engineEvaluated.add(context.moveId);
+                                    } finally {
+                                        state.enginePending.delete(context.moveId);
+                                    }
+                                }
+                                async function evaluateMoveWithStockfishRequest(context) {
                                     if (state.stockfishEnabled === false) {
                                         fallbackStockfishGrade(context, "Stockfish evaluation disabled");
                                         return;
@@ -8358,6 +8199,10 @@ function buildSpecialShop() {
                                         beforePosition.confidence,
                                         afterPosition.confidence
                                     );
+                                    if (context.confidence < ENGINE_EVAL_CONFIG.confidenceMinimum) {
+                                        fallbackStockfishGrade(context, "position confidence below rating threshold", capturedPiece);
+                                        return;
+                                    }
                                     const enemyKingPresent = context
                                             .afterBoard
                                             ?.flat()
@@ -8371,8 +8216,10 @@ function buildSpecialShop() {
                                     try {
                                         const beforeResult = await stockfish
                                             .analyze(beforePosition.fen, {
-                                                depth: ENGINE_EVAL_CONFIG.depth,
                                                 multiPV: ENGINE_EVAL_CONFIG.multiPV,
+                                                movetime: context.info.capture || context.info.check
+                                                    ? ENGINE_EVAL_CONFIG.analysisTimeMs.tactical
+                                                    : ENGINE_EVAL_CONFIG.analysisTimeMs.normal,
                                                 timeout: 30000
                                             })
                                             .catch(error => {
@@ -8400,8 +8247,10 @@ function buildSpecialShop() {
                                         }
                                         const playedResult = await stockfish
                                             .analyze(afterPosition.fen, {
-                                                depth: ENGINE_EVAL_CONFIG.depth,
                                                 multiPV: ENGINE_EVAL_CONFIG.multiPV,
+                                                movetime: context.info.capture || context.info.check
+                                                    ? ENGINE_EVAL_CONFIG.analysisTimeMs.tactical
+                                                    : ENGINE_EVAL_CONFIG.analysisTimeMs.normal,
                                                 timeout: 30000
                                             })
                                             .catch(error => {
@@ -8452,9 +8301,8 @@ function buildSpecialShop() {
                                             line.pv
                                                 ?.[0] || ""
                                         ).toLowerCase() === playerUci);
-                                        context.forced = context.standardLegal && beforeLines.length === 1 && String(
-                                            beforeLines[0].pv
-                                                ?.[0] || ""
+                                        context.forced = beforeLines.length === 1 && String(
+                                            beforeLines[0].pv?.[0] || ""
                                         ).toLowerCase() === playerUci;
                                         const playedLines = (
                                             Array.isArray(playedResult.lines) && playedResult.lines.length
@@ -8494,17 +8342,56 @@ function buildSpecialShop() {
                                             : 0;
                                         context.moverMaterialDelta = materialAfter[context.mover] - materialBefore[context.mover];
                                         context.freeCapture = materialAfter[enemyColor(context.mover)] < materialBefore[enemyColor(context.mover)] && context.moverMaterialDelta >= 0;
+                                        const bestScore = beforeLines[0]?.score
+                                                ? normalizeScoreToColor(beforeLines[0].score, rootSideBefore, context.mover)
+                                                : before,
+                                            secondScore = beforeLines[1]?.score
+                                                ? normalizeScoreToColor(beforeLines[1].score, rootSideBefore, context.mover)
+                                                : null,
+                                            winLoss = window.StockfishEvaluation.winPercentLoss(bestScore, after),
+                                            bestMoveGap = secondScore === null
+                                                ? 0
+                                                : Math.max(0,
+                                                    window.StockfishEvaluation.scoreToWinPercent(bestScore) -
+                                                    window.StockfishEvaluation.scoreToWinPercent(secondScore)
+                                                ),
+                                            bestMove = String(context.bestmove || "").toLowerCase(),
+                                            bestMoveMatch = Boolean(bestMove && bestMove === playerUci),
+                                            bookMove = isOpeningBookMove(context, beforePosition),
+                                            replyFrom = fromName(String(playedResult.bestmove || "").slice(0, 2)),
+                                            replyTo = fromName(String(playedResult.bestmove || "").slice(2, 4)),
+                                            replyVictim = context.afterBoard?.[replyTo.r]?.[replyTo.c],
+                                            sacrificeTaken = Boolean(
+                                                replyVictim?.id === movingPiece?.id && replyVictim?.color === context.mover &&
+                                                (replyFrom.r !== replyTo.r || replyFrom.c !== replyTo.c)
+                                            ),
+                                            opponentMaterialLoss = materialBefore[enemyColor(context.mover)] - materialAfter[enemyColor(context.mover)],
+                                            compensated = opponentMaterialLoss >= Math.max(1, context.movingMaterial) ||
+                                                window.StockfishEvaluation.scoreToWinPercent(after) >= ENGINE_EVAL_CONFIG.brilliant.minimumWinningChance ||
+                                                (playedResult.score?.type === "mate" && after > 0),
+                                            brilliant = sacrificeTaken && compensated && bestMoveMatch &&
+                                                context.confidence >= ENGINE_EVAL_CONFIG.brilliant.confidenceMinimum &&
+                                                winLoss !== null && winLoss <= ENGINE_EVAL_CONFIG.brilliant.maxWinLoss;
+                                        context.winPercentLoss = winLoss;
+                                        context.bestMoveGap = bestMoveGap;
                                         context.bonusEligible = true;
-                                        const result = classifyMove(context, before, after);
-                                        const grade = stockfishGrade(result, context, Math.max(0, before - after));
-                                        result.label = grade.display;
-                                        result.bonus = Math.round(result.bonus * (0.5 + 0.5 * context.confidence));
+                                        const gradeKey = window.StockfishEvaluation.classify({
+                                            winLoss,
+                                            bestCandidateRank: context.bestCandidateRank,
+                                            bestMoveGap,
+                                            forced: context.forced,
+                                            book: bookMove,
+                                            brilliant
+                                        });
+                                        const grade = stockfishGrade(gradeKey);
+                                        const bonus = window.StockfishEvaluation.economyBonus(gradeKey, context.confidence);
                                         const stockfishBestmove = String(context.bestmove || "").toLowerCase();
                                         const bestmoveMatch = Boolean(playerUci && stockfishBestmove === playerUci);
-                                        if (!context.bonusEligible)
-                                            result.bonus = 0;
                                         state.positionEval.gradeKey = grade.label;
-                                        state.positionEval.bonus = result.bonus;
+                                        state.positionEval.bonus = bonus;
+                                        state.positionEval.winPercentLoss = winLoss;
+                                        state.positionEval.book = bookMove;
+                                        state.positionEval.bestMoveGap = bestMoveGap;
                                         debugStockfishMoveEval({
                                             beforeFen: beforePosition.fen,
                                             playerUci,
@@ -8520,6 +8407,7 @@ function buildSpecialShop() {
                                             bestScoreMoverPOV: before,
                                             playedScoreMoverPOV: after,
                                             centipawnLoss: context.centipawnLoss,
+                                            winPercentLoss: winLoss,
                                             movingPiece: stockfishPieceLabel(movingPiece),
                                             capturedPiece: stockfishPieceLabel(capturedPiece),
                                             materialBefore,
@@ -8530,12 +8418,12 @@ function buildSpecialShop() {
                                             standardLegal,
                                             bonusEligible: context.bonusEligible,
                                             classification: grade.label,
-                                            bonus: result.bonus
+                                            bonus: bonus
                                         });
                                         if (grade.label === "Brilliant")
                                             playSound("brilliant");
                                         showMoveGradeEffect(
-                                            {grade: grade.label, bonus: result.bonus, square: context.square, moveId: context.moveId}
+                                            {grade: grade.label, bonus, square: context.square, moveId: context.moveId}
                                         );
                                         annotateMoveLog(
                                             context,
@@ -8543,9 +8431,9 @@ function buildSpecialShop() {
                                                 ? ` ${grade.annotation}`
                                                 : ""}`
                                         );
-                                        if (!result.bonus) {
+                                        if (!bonus) {
                                             log(langText("log.engineEvaluation", "Stockfish 판정: {v0} · {v1}", {
-                                                v0: result.label,
+                                                v0: grade.display,
                                                 v1: stockfishPositionAdapter.confidenceLabel(context.confidence)
                                             }));
                                             render();
@@ -8556,10 +8444,10 @@ function buildSpecialShop() {
                                             .add(context.moveId);
                                         state
                                             .players[context.mover]
-                                            .money += result.bonus;
+                                            .money += bonus;
                                         log(langText("log.engineBonus", "{v0} — +{v1} · 신뢰도 {v2}", {
-                                            v0: result.label,
-                                            v1: fmt(result.bonus),
+                                            v0: grade.display,
+                                            v1: fmt(bonus),
                                             v2: stockfishPositionAdapter.confidenceLabel(context.confidence)
                                         }), "gold");
                                         render();
