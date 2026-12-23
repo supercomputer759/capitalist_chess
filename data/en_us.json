@@ -5,7 +5,7 @@
   "lobby.aiMode": "Play Against AI",
   "lobby.aiDesc": "Choose an AI personality or watch AIs play each other",
   "chaos.title": "AI Match Settings",
-  "chaos.model": "AI Model (Personality)",
+  "chaos.model": "AI Personality",
   "chaos.start": "Start AI Match",
   "chaos.watchStart": "Watch AI Match",
   "chaos.aiSpectate": "Watch AI vs AI",

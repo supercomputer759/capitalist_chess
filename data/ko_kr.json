@@ -5,7 +5,7 @@
   "lobby.aiMode": "AI와 플레이",
   "lobby.aiDesc": "AI 성향을 골라 대전하거나 AI끼리 관전",
   "chaos.title": "AI 대전 설정",
-  "chaos.model": "AI 모델(성향)",
+  "chaos.model": "AI 성향",
   "chaos.start": "AI 대전 시작",
   "chaos.watchStart": "AI 대국 관전 시작",
   "chaos.aiSpectate": "AI끼리 대국",
