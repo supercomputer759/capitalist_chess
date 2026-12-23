@@ -1331,7 +1331,10 @@ function setupLobby() {
                 input.disabled = Boolean(chaosUnlimitedActions?.checked);
         }
     };
-    chaosBattleMode?.addEventListener("change", updateChaosControls);
+    chaosBattleMode?.addEventListener("change", () => {
+        updateChaosControls();
+        update();
+    });
     chaosUnlimitedActions?.addEventListener("change", updateChaosControls);
     const returnToLobby = () => {
         stopTurnTimer();
@@ -1369,6 +1372,19 @@ function setupLobby() {
             .toggle("active", isMulti);
         chaos?.classList.toggle("active", isChaos);
         chaosSettings?.classList.toggle("hidden", !isChaos);
+        const watchingAI = chaosBattleMode?.value === "duel";
+        const chaosTitle = chaos?.querySelector("strong");
+        const chaosDescription = chaos?.querySelector("small");
+        if (chaosTitle)
+            chaosTitle.textContent = langText(
+                watchingAI ? "chaos.aiSpectate" : "lobby.aiMode",
+                watchingAI ? "AI\ub07c\ub9ac \ub300\uad6d" : "AI\uc640 \ud50c\ub808\uc774"
+            );
+        if (chaosDescription)
+            chaosDescription.textContent = langText(
+                watchingAI ? "chaos.aiSpectatorDesc" : "lobby.aiDesc",
+                watchingAI ? "\ub450 AI\uc758 \ud63c\ub3c8 \ub300\uad6d\uc744 \uad00\uc804" : "AI \uc131\ud5a5\uc744 \uace8\ub77c \ub300\uc804"
+            );
         if (hubTitle)
             hubTitle.textContent = langText(
                 isMulti
@@ -1398,10 +1414,14 @@ function setupLobby() {
         start.textContent = langText(
             isMulti
                 ? "lobby.startMulti"
-                : mode === "chaos" ? "chaos.start" : "lobby.startSingle",
+                : mode === "chaos"
+                    ? watchingAI ? "chaos.watchStart" : "chaos.start"
+                    : "lobby.startSingle",
             isMulti
                 ? "\uba40\ud2f0\ud50c\ub808\uc774 \uc2dc\uc791"
-                : mode === "chaos" ? "AI 대전 시작" : "\uc2f1\uae00\ud50c\ub808\uc774 \uc2dc\uc791"
+                : mode === "chaos"
+                    ? watchingAI ? "AI \ub300\uad6d \uad00\uc804 \uc2dc\uc791" : "AI \ub300\uc804 \uc2dc\uc791"
+                    : "\uc2f1\uae00\ud50c\ub808\uc774 \uc2dc\uc791"
         );
         const opponentPresent = Boolean(
             window.multiplayer
