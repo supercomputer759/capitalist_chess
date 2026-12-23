@@ -810,6 +810,10 @@ function chaosPersonalityFor(color) {
             : id === "chaosgpt" ? window.CHAOSGPT
                 : window.CRASH || null;
 }
+function chaosKingCaptureBlocked(color) {
+    return state.chaosAI?.checkStartedColor === color &&
+        Number(state.chaosAI?.checkStartedTurn) === Number(state.turnNo);
+}
 function canControlCurrentTurn() {
     return state.started && !state.gameOver && !state.warfareResolving && multiplayerRole() !== "spectator" &&
         (multiplayerOwnsColor(state.turn) || Boolean(state.chaosAIInternal && isChaosAITurn(state.turn))) &&
@@ -7071,7 +7075,9 @@ function buildSpecialShop() {
                                         }
                                     const pick = list => list.length ? list[Math.floor(Math.random() * list.length)] : null;
                                     const result = [];
-                                    const kingCaptures = moves.filter(action => action.kingCapture);
+                                    const kingCaptures = chaosKingCaptureBlocked(enemyColor(state.chaosAI.botColor))
+                                        ? []
+                                        : moves.filter(action => action.kingCapture);
                                     const move = pick(moves.filter(action => !action.kingCapture));
                                     if (move) result.push(move);
                                     result.push(...kingCaptures);
@@ -7313,7 +7319,8 @@ function buildSpecialShop() {
                                                 if (attackers.length && !isKingInCheck(botColor, next))
                                                     result.push({kind: "breakCheck", category: "ability", targets: attackers, urgent: true});
                                             }
-                                            if (!result.some(action => action.checkEscape || action.kingCheatEscape || action.kind === "breakCheck" || action.kingCapture)) {
+                                            if (!chaosKingCaptureBlocked(enemyColor(botColor)) &&
+                                                !result.some(action => action.checkEscape || action.kingCheatEscape || action.kind === "breakCheck" || action.kingCapture)) {
                                                 const enemyKing = findKing(enemyColor(botColor));
                                                 if (enemyKing)
                                                     result.push({kind: "kingCapture", category: "enemyCapture", at: enemyKing, forcedMate: true, urgent: true});
@@ -7453,6 +7460,8 @@ function buildSpecialShop() {
                                     }
                                     const countKings = color => state.board.flat().filter(unit => unit?.color === color && isKingLike(unit)).length;
                                     const before = {w: countKings("w"), b: countKings("b")};
+                                    const enemy = enemyColor(state.chaosAI.botColor);
+                                    const enemyWasChecked = isKingInCheck(enemy, state.board);
                                     const beforeKings = state.board.flatMap((row, r) => row.map((unit, c) =>
                                         unit && isKingLike(unit) ? {r, c} : null).filter(Boolean));
                                     let kingLossKind = null;
@@ -7460,7 +7469,8 @@ function buildSpecialShop() {
                                     let capturedOpponent = false;
                                     if (action.kind === "kingCapture") {
                                         const victim = state.board[action.at?.r]?.[action.at?.c];
-                                        if (!action.forcedMate || !isKingInCheck(state.chaosAI.botColor, state.board) ||
+                                        if (chaosKingCaptureBlocked(enemyColor(state.chaosAI.botColor)) ||
+                                            !action.forcedMate || !isKingInCheck(state.chaosAI.botColor, state.board) ||
                                             !victim || victim.color === state.chaosAI.botColor || !isKingLike(victim))
                                             return false;
                                         capturedOpponent = true;
@@ -7488,6 +7498,7 @@ function buildSpecialShop() {
                                         const captured = state.board[to.r]?.[to.c];
                                         capturedOpponent = Boolean(captured && captured.color !== moving.color);
                                         if ((isKingLike(captured) && !action.kingCapture) ||
+                                            (isKingLike(captured) && chaosKingCaptureBlocked(captured.color)) ||
                                             (action.kind === "teleport" && isKingLike(moving) && !action.kingCheatEscape) ||
                                             (action.kingCheatEscape && (!isKingLike(moving) || !isKingInCheck(moving.color, state.board))))
                                             return false;
@@ -7598,6 +7609,10 @@ function buildSpecialShop() {
                                         captured: capturedOpponent,
                                         turnNo: state.turnNo
                                     };
+                                    if (!enemyWasChecked && isKingInCheck(enemy, state.board)) {
+                                        state.chaosAI.checkStartedColor = enemy;
+                                        state.chaosAI.checkStartedTurn = state.turnNo;
+                                    }
                                     const after = {w: countKings("w"), b: countKings("b")};
                                     for (const color of ["w", "b"])
                                         if (before[color] > 0 && after[color] === 0) {
