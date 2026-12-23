@@ -3,7 +3,7 @@
   "lobby.singleMode": "Singleplayer",
   "lobby.multiMode": "Multiplayer",
   "lobby.aiMode": "Play Against AI",
-  "lobby.aiDesc": "Choose CRASH or PSYCHO and play against the AI",
+  "lobby.aiDesc": "Choose AI personality and play against the AI",
   "chaos.title": "AI Match Settings",
   "chaos.model": "AI Model (Personality)",
   "chaos.start": "Start AI Match",

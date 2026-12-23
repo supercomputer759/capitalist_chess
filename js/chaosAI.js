@@ -15,6 +15,9 @@
     function chooseAction(candidates, personality = null, random = Math.random) {
         if (!candidates.length)
             return null;
+        const urgent = candidates.filter(action => action.urgent);
+        if (urgent.length)
+            return randomChoice(urgent, random);
         const economic = candidates.filter(action => action.category === "economy");
         if (economic.length && Number(personality?.economyChance) > 0 && random() < Number(personality.economyChance))
             return randomChoice(economic, random);

@@ -23,7 +23,7 @@
         personality: Object.freeze({
             riskTolerance: 1,
             preferInvestment: true,
-            avoidBankruptcy: false,
+            avoidBankruptcy: true,
             auctionOverbidMultiplier: Object.freeze([2, 5]),
             useCreditWhenAvailable: true
         })

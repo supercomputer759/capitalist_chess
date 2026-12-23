@@ -106,7 +106,7 @@ test('GAMBLER exposes the requested economic risk weights', () => {
     assert.equal(Object.values(GAMBLER.actionWeights).reduce((sum, weight) => sum + weight, 0), 100);
     assert.equal(GAMBLER.turn.minActions, 0);
     assert.equal(GAMBLER.turn.maxActions, 12);
-    assert.equal(GAMBLER.personality.avoidBankruptcy, false);
+    assert.equal(GAMBLER.personality.avoidBankruptcy, true);
 });
 
 test('GAMBLER redistributes weight across available action groups', () => {
@@ -117,4 +117,12 @@ test('GAMBLER redistributes weight across available action groups', () => {
     ];
     assert.equal(ChaosAI.chooseAction(candidates, GAMBLER, () => 0.49).name, 'stock');
     assert.equal(ChaosAI.chooseAction(candidates, GAMBLER, () => 0.96).name, 'ability');
+});
+
+test('urgent cash recovery actions override personality weights', () => {
+    const candidates = [
+        {category: 'allIn', name: 'risk'},
+        {category: 'pieceSale', name: 'recover', urgent: true}
+    ];
+    assert.equal(ChaosAI.chooseAction(candidates, GAMBLER, () => 0.99).name, 'recover');
 });

@@ -2565,7 +2565,12 @@ function purchaseAndAP(amount, apCost, label) {
         limit = hasCreditLine()
             ? Number(creditTerms().creditLimit) || 0
             : 0;
-    if (p.money + Math.max(0, limit - Number(p.creditDebt || 0) - Number(p.pendingInterest || 0)) < amount) {
+    const isChaosPurchase = Boolean(state.chaosAIInternal && state.chaosAI?.botColor === state.turn);
+    const cashAvailable = isChaosPurchase
+        ? Math.max(0, p.money - Math.max(0, Number(state.chaosAI.cashReserve) || 0))
+        : p.money;
+    const creditAvailable = Math.max(0, limit - Number(p.creditDebt || 0) - Number(p.pendingInterest || 0));
+    if (cashAvailable + creditAvailable < amount) {
         log(
             langText("log.creditInsufficient", "{v0}: 구매 자금과 신용 한도 부족", {v0: label}),
             `bad`
@@ -2579,8 +2584,8 @@ function purchaseAndAP(amount, apCost, label) {
         }), `bad`);
         return false;
     }
-    const shortage = Math.max(0, amount - p.money);
-    p.money -= Math.min(amount, Math.max(0, p.money));
+    const shortage = Math.max(0, amount - cashAvailable);
+    p.money -= Math.min(amount, cashAvailable);
     p.creditDebt = Number(p.creditDebt || 0) + shortage;
     p.ap -= apCost;
     if (shortage)
@@ -6661,8 +6666,8 @@ function buildSpecialShop() {
                                     if (p.ap < 1)
                                         return log(langText("log.stockTradeAP", "주식 거래에는 1 AP가 필요해."), "bad");
                                     if (isBuy) {
-                                        if (p.money < total) {
-                                            if (!hasCreditLine())
+                                        if (p.money < total || state.chaosAIInternal) {
+                                            if (p.money < total && !hasCreditLine())
                                                 return log(langText("market.notEnoughFunds", "매수 자금 부족"), "bad");
                                             if (!purchaseAndAP(total, 1, langText("action.stockBuy", "주식 매수")))
                                                 return;
@@ -6848,6 +6853,22 @@ function buildSpecialShop() {
                                 function chaosCandidates() {
                                     const psycho = state.chaosAI?.personality === "psycho";
                                     const gambler = state.chaosAI?.personality === "gambler";
+                                    const player = state.players[state.turn];
+                                    const forecastTax = countTax(state.turn);
+                                    const forecastUpkeep = window.EconomicExpansion.upkeep(state, state.turn);
+                                    const debtBalance = Number(player.creditDebt || 0) + Number(player.pendingInterest || 0);
+                                    const estimatedRepayment = debtBalance > 0 ? Math.min(debtBalance, Math.max(0, player.salary * .2)) : 0;
+                                    const recurringShortfall = forecastTax + forecastUpkeep + estimatedRepayment - player.salary;
+                                    const cashReserve = Math.max(500, 500 + Math.max(0, recurringShortfall));
+                                    state.chaosAI.cashReserve = cashReserve;
+                                    const spendableCash = Math.max(0, player.money - cashReserve);
+                                    const canCarryTax = addedTax => {
+                                        const nextShortfall = Math.max(0, forecastTax + addedTax) + forecastUpkeep + estimatedRepayment - player.salary;
+                                        return player.money >= Math.max(500, 500 + Math.max(0, nextShortfall));
+                                    };
+                                    const pieceTax = type => SpecialPieces.get(type)
+                                        ? specialTax(specialDef(type))
+                                        : Number(PIECES[type]?.tax) || 0;
                                     const moves = [], units = [], botUnits = [], safeUnits = [], abilities = [], safeSquares = [], enemySquares = [], allySquares = [];
                                     for (let r = 0; r < 8; r++)
                                         for (let c = 0; c < 8; c++) {
@@ -6868,7 +6889,7 @@ function buildSpecialShop() {
                                                 allySquares.push({r, c, unit});
                                             if (unit.color === state.chaosAI?.botColor)
                                                 for (const target of legalMovesFor(r, c))
-                                                    if (!isKingLike(state.board[target.r]?.[target.c]) || psycho)
+                                                    if (!isKingLike(state.board[target.r]?.[target.c]))
                                                         moves.push({kind: "move", category: gambler ? "move" : state.board[target.r]?.[target.c] ? "enemyCapture" : "move", from: {r, c}, to: target});
                                             if (unit.specialId && unit.color === state.chaosAI?.botColor && !isKingLike(unit) && operationalSpecialAt(r, c, unit)) {
                                                 const def = specialDef(unit.specialId);
@@ -6881,12 +6902,12 @@ function buildSpecialShop() {
                                     const result = [];
                                     const move = pick(moves);
                                     if (move) result.push(move);
-                                    const source = pick(psycho ? botUnits : units);
+                                    const source = pick(safeUnits);
                                     if (source) {
                                         const destinations = [];
                                         for (let r = 0; r < 8; r++)
                                             for (let c = 0; c < 8; c++)
-                                                if ((r !== source.r || c !== source.c) && (!isKingLike(state.board[r][c]) || psycho))
+                                                if ((r !== source.r || c !== source.c) && !isKingLike(state.board[r][c]))
                                                     destinations.push({r, c});
                                         const target = pick(destinations);
                                         if (target) {
@@ -6895,28 +6916,32 @@ function buildSpecialShop() {
                                             result.push({kind: "teleport", category, from: {r: source.r, c: source.c}, to: target});
                                         }
                                     }
-                                    const psychoAlly = pick(allySquares);
-                                    const psychoEnemy = pick(enemySquares);
-                                    if (psycho && psychoAlly && botUnits.some(entry => entry.unit.id !== psychoAlly.unit.id)) {
-                                        const attacker = pick(botUnits.filter(entry => entry.unit.id !== psychoAlly.unit.id));
+                                    const psychoAlly = pick(allySquares.filter(entry => !isKingLike(entry.unit)));
+                                    const psychoEnemy = pick(enemySquares.filter(entry => !isKingLike(entry.unit)));
+                                    if (psycho && psychoAlly && safeUnits.some(entry => entry.unit.id !== psychoAlly.unit.id)) {
+                                        const attacker = pick(safeUnits.filter(entry => entry.unit.id !== psychoAlly.unit.id));
                                         result.push({kind: "teleport", category: "friendlyCapture", from: {r: attacker.r, c: attacker.c}, to: {r: psychoAlly.r, c: psychoAlly.c}});
                                     }
-                                    if (psycho && psychoEnemy && botUnits.some(entry => entry.unit.id !== psychoEnemy.unit.id)) {
-                                        const attacker = pick(botUnits.filter(entry => entry.unit.id !== psychoEnemy.unit.id));
+                                    if (psycho && psychoEnemy && safeUnits.some(entry => entry.unit.id !== psychoEnemy.unit.id)) {
+                                        const attacker = pick(safeUnits.filter(entry => entry.unit.id !== psychoEnemy.unit.id));
                                         result.push({kind: "teleport", category: "enemyCapture", from: {r: attacker.r, c: attacker.c}, to: {r: psychoEnemy.r, c: psychoEnemy.c}});
                                     }
-                                    const destructible = pick(psycho ? botUnits : safeUnits);
+                                    const allTypes = ["p", "n", "b", "r", "q"];
+                                    if (state.specialEnabled)
+                                        allTypes.push(...SpecialPieces.list().filter(def => !isKingLike({type: "special", specialId: def.id})).map(def => def.id));
+                                    const types = allTypes.filter(type => canCarryTax(pieceTax(type)));
+                                    const destructible = pick(safeUnits);
                                     if (destructible) {
                                         result.push({kind: "delete", category: "remove", at: {r: destructible.r, c: destructible.c}});
-                                        result.push({kind: "transform", category: "transform", at: {r: destructible.r, c: destructible.c}});
+                                        const currentTax = pieceTax(destructible.unit.specialId || destructible.unit.type);
+                                        const transformOptions = allTypes.filter(type => canCarryTax(pieceTax(type) - currentTax));
+                                        if (transformOptions.length)
+                                            result.push({kind: "transform", category: "transform", at: {r: destructible.r, c: destructible.c}, options: transformOptions});
                                     }
-                                    if (psycho && botUnits.length >= 2) {
-                                        const group = [...botUnits].sort(() => Math.random() - 0.5).slice(0, Math.min(botUnits.length, 2 + Math.floor(Math.random() * 3)));
+                                    if (psycho && safeUnits.length >= 2) {
+                                        const group = [...safeUnits].sort(() => Math.random() - 0.5).slice(0, Math.min(safeUnits.length, 2 + Math.floor(Math.random() * 3)));
                                         result.push({kind: "massDelete", category: "remove", targets: group.map(entry => ({r: entry.r, c: entry.c}))});
                                     }
-                                    const types = state.specialEnabled
-                                        ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
-                                        : ["p", "n", "b", "r", "q", "k"];
                                     const createOptions = psycho
                                         ? safeSquares.sort((a, b) => {
                                             const threatDistance = square => Math.min(...enemySquares.map(enemy => Math.max(Math.abs(square.r - enemy.r), Math.abs(square.c - enemy.c))), 8);
@@ -6924,48 +6949,48 @@ function buildSpecialShop() {
                                         }).slice(0, Math.max(1, Math.ceil(safeSquares.length / 4)))
                                         : safeSquares;
                                     const createSquare = pick(createOptions);
-                                    if (createSquare)
+                                    if (createSquare && types.length)
                                         result.push({kind: "create", category: "spawn", at: createSquare, color: state.chaosAI.botColor, type: types[Math.floor(Math.random() * types.length)]});
                                     const ability = pick(abilities);
                                     if (ability) result.push(ability);
-                                    if (!psycho && state.chaosAI.kingChaosTurn !== state.turnNo) {
-                                        state.chaosAI.kingChaosTurn = state.turnNo;
-                                        if (Math.random() < 0.12) {
-                                            const king = pick(units.filter(entry => isKingLike(entry.unit)));
-                                            if (king)
-                                                result.push({kind: "kingChaos", at: {r: king.r, c: king.c}});
-                                        }
-                                    }
-                                    const player = state.players[state.turn];
+                                    const creditTermsForAI = gambler && hasCreditLine() ? creditTerms(state.turn) : {};
+                                    const creditLimitForAI = Math.max(0, Number(creditTermsForAI.creditLimit) || 0);
+                                    const debtForAI = Number(player.creditDebt || 0) + Number(player.pendingInterest || 0);
+                                    const creditRemaining = Math.max(0, creditLimitForAI - debtForAI);
+                                    const creditBudget = gambler
+                                        ? Math.min(creditRemaining, Math.max(0, creditLimitForAI * .3 - debtForAI))
+                                        : 0;
                                     const economy = [];
                                     const addEconomy = (action, category) => economy.push({
                                         kind: "economy",
                                         category: gambler ? category : "economy",
                                         ...action
                                     });
-                                    if (!gambler && player.ap > 0 && economyFeature("labor"))
-                                        addEconomy({action: "job"}, "economy");
-                                    if (!gambler && player.ap > 0 && economyFeature("salary") && player.money >= salaryCost(player))
+                                    if (player.ap > 0 && economyFeature("labor")) {
+                                        if (player.money < cashReserve)
+                                            result.push({kind: "economy", category: "economy", action: "job", urgent: true});
+                                        else if (!gambler)
+                                            addEconomy({action: "job"}, "economy");
+                                    }
+                                    if (!gambler && player.ap > 0 && economyFeature("salary") && spendableCash >= salaryCost(player))
                                         addEconomy({action: "salary"}, "economy");
-                                    if (player.ap > 0 && economyFeature("deposits") && player.money >= CFG.depositAmount)
+                                    if (player.ap > 0 && economyFeature("deposits") && spendableCash >= CFG.depositAmount)
                                         addEconomy({action: "deposit"}, "stockInvestment");
-                                    if (player.ap > 0 && economyFeature("ventures") && player.money >= CFG.ventureAmount)
+                                    if (player.ap > 0 && economyFeature("ventures") && spendableCash >= CFG.ventureAmount)
                                         addEconomy({action: "venture"}, "stockInvestment");
                                     if (player.ap > 0 && economyFeature("stocks")) {
                                         for (const [key, stock] of Object.entries(STOCKS)) {
                                             const unitPrice = Math.max(1, Math.round(stock.price));
-                                            const creditLimit = hasCreditLine()
-                                                ? Math.max(0, Number(creditTerms(state.turn).creditLimit) - Number(player.creditDebt || 0) - Number(player.pendingInterest || 0))
-                                                : 0;
-                                            const maxShares = Math.min(99, Math.floor((player.money + creditLimit) / unitPrice));
-                                            if (maxShares > 0) {
-                                                const quantity = gambler ? 1 + Math.floor(Math.random() * maxShares) : 1;
+                                            const cashShares = Math.min(99, Math.floor(spendableCash / unitPrice));
+                                            const maxShares = Math.min(99, Math.floor((spendableCash + creditBudget) / unitPrice));
+                                            if (cashShares > 0) {
+                                                const quantity = gambler ? 1 + Math.floor(Math.random() * cashShares) : 1;
                                                 addEconomy({action: "stockBuy", key, quantity}, "stockInvestment");
-                                                if (gambler && creditLimit > 0 && unitPrice * maxShares > player.money)
-                                                    addEconomy({action: "stockBuy", key, quantity: maxShares, financed: true}, "loan");
-                                                if (gambler && player.money >= unitPrice)
-                                                    addEconomy({action: "stockBuy", key, quantity: Math.min(99, Math.floor(player.money / unitPrice)), allIn: true}, "allIn");
+                                                if (gambler)
+                                                    addEconomy({action: "stockBuy", key, quantity: cashShares, allIn: true}, "allIn");
                                             }
+                                            if (gambler && maxShares > cashShares)
+                                                addEconomy({action: "stockBuy", key, quantity: maxShares, financed: true}, "loan");
                                             if (player.holdings[key] > 0)
                                                 addEconomy({action: "stockSell", key}, "stockInvestment");
                                         }
@@ -6974,7 +6999,7 @@ function buildSpecialShop() {
                                         for (let r = 0; r < 8; r++)
                                             for (let c = 0; c < 8; c++) {
                                                 const key = sqName(r, c), owner = state.properties[key], occupant = state.board[r][c];
-                                                if ((state.visits[key] || 0) > 0 && owner !== state.turn && (!owner || occupant?.color === state.turn) && player.money >= propertyPrice(key))
+                                                if ((state.visits[key] || 0) > 0 && owner !== state.turn && (!owner || occupant?.color === state.turn) && spendableCash >= propertyPrice(key))
                                                     addEconomy({action: "property", square: {r, c}}, "propertyInvestment");
                                             }
                                     const homeSquares = [];
@@ -6983,14 +7008,11 @@ function buildSpecialShop() {
                                             if (homeZone(state.turn, r) && !state.board[r][c] && !window.WarfareRules.facilityAt(state, r, c))
                                                 homeSquares.push({r, c});
                                     if (player.ap > 0 && homeSquares.length) {
-                                        const creditLimit = hasCreditLine()
-                                            ? Math.max(0, Number(creditTerms(state.turn).creditLimit) - Number(player.creditDebt || 0) - Number(player.pendingInterest || 0))
-                                            : 0;
                                         for (const type of ["p", "n", "b", "r", "q"]) {
                                             const price = economyPrice(PIECES[type].price);
-                                            if (player.money >= price)
+                                            if (spendableCash >= price)
                                                 addEconomy({action: "pieceBuy", type, square: pick(homeSquares)}, "piecePurchase");
-                                            else if (gambler && creditLimit > 0 && player.money + creditLimit >= price)
+                                            else if (gambler && creditBudget > 0 && spendableCash + creditBudget >= price)
                                                 addEconomy({action: "pieceBuy", type, square: pick(homeSquares), financed: true}, "loan");
                                         }
                                         if (state.specialEnabled) {
@@ -6998,9 +7020,9 @@ function buildSpecialShop() {
                                                 if ((state.specialStock[def.id] || 0) <= 0 || Number(def.buyAP) > player.ap)
                                                     continue;
                                                 const price = economyPrice(def.price);
-                                                if (player.money >= price)
+                                                if (spendableCash >= price)
                                                     addEconomy({action: "specialBuy", id: def.id, square: pick(homeSquares)}, "piecePurchase");
-                                                else if (gambler && creditLimit > 0 && player.money + creditLimit >= price)
+                                                else if (gambler && creditBudget > 0 && spendableCash + creditBudget >= price)
                                                     addEconomy({action: "specialBuy", id: def.id, square: pick(homeSquares), financed: true}, "loan");
                                             }
                                         }
@@ -7013,10 +7035,10 @@ function buildSpecialShop() {
                                                 if (auction.endsAt <= state.turnNo || auction.seller === state.turn || auction.bidder === state.turn)
                                                     continue;
                                                 const minimum = window.EconomyRules.minimumBid(auction);
-                                                if (minimum > player.money)
+                                                if (minimum > spendableCash)
                                                     continue;
                                                 const multiplier = 2 + Math.floor(Math.random() * 4);
-                                                const amount = Math.min(player.money, Math.max(minimum, Math.round(minimum * multiplier)));
+                                                const amount = Math.min(spendableCash, Math.max(minimum, Math.round(minimum * multiplier)));
                                                 economy.push({kind: "economy", category: "auctionBid", action: "auctionBid", id: auction.id, amount});
                                             }
                                     }
@@ -7024,7 +7046,7 @@ function buildSpecialShop() {
                                         for (const kind of ["launcher", "turret"]) {
                                             const limit = kind === "launcher" ? state.warfareSettings.launcherLimit : state.warfareSettings.turretLimit;
                                             const price = economyPrice(window.WarfareRules.facilityPrice(state.warfareSettings, kind));
-                                            if (window.WarfareRules.owned(state, state.turn, kind).length < limit && player.money >= price)
+                                            if (window.WarfareRules.owned(state, state.turn, kind).length < limit && spendableCash >= price)
                                                 addEconomy({action: "facilityBuy", facility: kind, square: pick(homeSquares)}, "piecePurchase");
                                         }
                                     if (gambler) {
@@ -7033,11 +7055,13 @@ function buildSpecialShop() {
                                         for (let i = 0; i < 3 && economy.length; i++)
                                             result.push(economy.splice(Math.floor(Math.random() * economy.length), 1)[0]);
                                     }
+                                    if (player.money < cashReserve && player.ap > 0)
+                                        for (const entry of safeUnits)
+                                            result.push({kind: "economy", category: "pieceSale", action: "pieceSale", square: {r: entry.r, c: entry.c}, urgent: true});
                                     return result;
                                 }
 
                                 function executeChaosAction(action) {
-                                    const psycho = state.chaosAI?.personality === "psycho";
                                     if (action.kind === "economy") {
                                         const previousInternal = state.chaosAIInternal;
                                         state.chaosAIInternal = true;
@@ -7090,7 +7114,7 @@ function buildSpecialShop() {
                                         if (!moving)
                                             return false;
                                         const captured = state.board[to.r]?.[to.c];
-                                        if (isKingLike(captured) && !psycho)
+                                        if (isKingLike(captured) || (action.kind === "teleport" && isKingLike(moving)))
                                             return false;
                                         state.board[to.r][to.c] = {...moving, moved: true};
                                         state.board[from.r][from.c] = null;
@@ -7098,14 +7122,14 @@ function buildSpecialShop() {
                                         log(`${label}: ${sqName(from.r, from.c)} → ${sqName(to.r, to.c)}${captured ? ` × ${pieceName(captured)}` : ""}`, "gold");
                                     } else if (action.kind === "delete") {
                                         const victim = state.board[action.at.r]?.[action.at.c];
-                                        if (!victim || victim.color !== state.chaosAI.botColor || (isKingLike(victim) && !psycho)) return false;
+                                        if (!victim || victim.color !== state.chaosAI.botColor || isKingLike(victim)) return false;
                                         state.board[action.at.r][action.at.c] = null;
                                         label = `${pieceName(victim)} 삭제`;
                                     } else if (action.kind === "massDelete") {
                                         let removed = 0;
                                         for (const target of action.targets) {
                                             const victim = state.board[target.r]?.[target.c];
-                                            if (!victim || victim.color !== state.chaosAI.botColor || (isKingLike(victim) && !psycho))
+                                            if (!victim || victim.color !== state.chaosAI.botColor || isKingLike(victim))
                                                 continue;
                                             state.board[target.r][target.c] = null;
                                             removed++;
@@ -7113,12 +7137,11 @@ function buildSpecialShop() {
                                         if (!removed) return false;
                                         label = `PSYCHO 대량 파괴 · ${removed}개 제거`;
                                     } else if (action.kind === "kingChaos") {
-                                        const victim = state.board[action.at.r]?.[action.at.c];
-                                        if (!victim || !isKingLike(victim)) return false;
-                                        state.board[action.at.r][action.at.c] = null;
-                                        label = `${pieceName(victim)} 킹 포획`;
+                                        return false;
                                     } else if (action.kind === "create") {
-                                        if (isKingLike(state.board[action.at.r]?.[action.at.c]) && !psycho) return false;
+                                        const target = state.board[action.at.r]?.[action.at.c];
+                                        const createsKing = action.type === "k" || (SpecialPieces.get(action.type) && isKingLike({type: "special", specialId: action.type}));
+                                        if (createsKing || isKingLike(target)) return false;
                                         const unit = SpecialPieces.get(action.type)
                                             ? {...specialPiece(action.type, action.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
                                             : piece(action.type, action.color);
@@ -7127,10 +7150,9 @@ function buildSpecialShop() {
                                         label = `${pieceName(unit)} 생성${victim ? ` · ${pieceName(victim)} 제거` : ""}`;
                                     } else if (action.kind === "transform") {
                                         const currentUnit = state.board[action.at.r]?.[action.at.c];
-                                        if (!currentUnit || (isKingLike(currentUnit) && !psycho)) return false;
-                                        const types = state.specialEnabled
-                                            ? ["p", "n", "b", "r", "q", "k", ...SpecialPieces.list().map(def => def.id)]
-                                            : ["p", "n", "b", "r", "q", "k"];
+                                        if (!currentUnit || isKingLike(currentUnit)) return false;
+                                        const types = (action.options || []).filter(type => !isKingLike({type: SpecialPieces.get(type) ? "special" : type, specialId: SpecialPieces.get(type) ? type : undefined}));
+                                        if (!types.length) return false;
                                         const type = types[Math.floor(Math.random() * types.length)];
                                         const replacement = SpecialPieces.get(type)
                                             ? {...specialPiece(type, currentUnit.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
@@ -7139,9 +7161,28 @@ function buildSpecialShop() {
                                         label = `${pieceName(currentUnit)} → ${pieceName(replacement)} 변환`;
                                     } else if (action.kind === "ability") {
                                         const unit = state.board[action.from.r]?.[action.from.c];
+                                        if (isKingLike(unit)) return false;
                                         const ability = unit?.specialId && specialAbility(specialDef(unit.specialId), action.id);
                                         if (!ability) return false;
-                                        const result = runAbility(action.id, {state, piece: unit, owner: state.players[unit.color], params: ability.params || {}, event: "chaos"});
+                                        const abilityCost = Math.max(0, Number(ability.params?.moneyCost ?? ability.params?.cost) || 0);
+                                        const abilityCashBudget = Math.max(0, state.players[state.turn].money - Number(state.chaosAI.cashReserve || 0));
+                                        if (abilityCost > abilityCashBudget) return false;
+                                        const kingSnapshots = [];
+                                        for (let r = 0; r < 8; r++)
+                                            for (let c = 0; c < 8; c++)
+                                                if (isKingLike(state.board[r][c]))
+                                                    kingSnapshots.push({r, c, piece: state.board[r][c]});
+                                        let result;
+                                        try {
+                                            result = runAbility(action.id, {state, piece: unit, owner: state.players[unit.color], params: ability.params || {}, event: "chaos"});
+                                        } finally {
+                                            for (let r = 0; r < 8; r++)
+                                                for (let c = 0; c < 8; c++)
+                                                    if (isKingLike(state.board[r][c]))
+                                                        state.board[r][c] = null;
+                                            for (const king of kingSnapshots)
+                                                state.board[king.r][king.c] = king.piece;
+                                        }
                                         if (!result) return false;
                                         label = `${specialPieceName(specialDef(unit.specialId))} 특수능력 사용`;
                                     } else {
