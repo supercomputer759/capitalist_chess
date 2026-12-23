@@ -4116,3 +4116,26 @@ footer {
     font-size: 16px;
     line-height: 1;
 }
+:root[data-theme="dark"] :is(.shop-item, .special-shop-item, .headline-strip, .log, .chat-messages, .chat-message.theirs, .trade-side, .trade-cash-field, .trade-piece-choice, .trade-exchange-mark, .warfare-facility, .warfare-facility-summary, .selected-facility-actions, .warfare-slot, .evaluation-panel, .evaluation-line, .finance-risk) {
+    background: #202527 !important;
+    color: var(--text);
+    border-color: var(--line);
+}
+:root[data-theme="dark"] :is(.shop-item, .special-shop-item, .market-row, .stock-row, .trade-piece-choice, .warfare-facility-summary) :is(b, strong, span, small) {
+    color: inherit;
+}
+:root[data-theme="dark"] .ticker-row {
+    background: #252a2d !important;
+    color: var(--text);
+    border-color: var(--line);
+}
+:root[data-theme="dark"] :is(.shop-item, .special-shop-item):disabled {
+    opacity: .72;
+}
+:root[data-theme="dark"] .lobby-footer .lobby-start-btn {
+    background: #456b50;
+    color: #f2fff5;
+}
+:root[data-theme="dark"] .log {
+    background: #202527 !important;
+}

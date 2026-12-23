@@ -11,4 +11,20 @@
 .economy-item p,.expansion-panel p { font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .finance-toggle { margin: 9px 0; }
 .finance-risk:not(:empty) { padding: 10px; border: 1px solid #b55b30; color: #893a21; background: #fff1df; border-radius: 8px; font-size: 12px; }
+:root[data-theme="dark"] .economy-preset-panel,
+:root[data-theme="dark"] .expansion-panel,
+:root[data-theme="dark"] .economy-item {
+    color: var(--text);
+    background: #252a2d !important;
+    border-color: var(--line);
+}
+:root[data-theme="dark"] .expansion-panel input[type=number] {
+    color: var(--text);
+    background: var(--panel-2);
+}
+:root[data-theme="dark"] .finance-risk:not(:empty) {
+    color: #ffc1a8;
+    background: #442b27;
+    border-color: #8f5140;
+}
 .finance-risk:empty,.economy-disabled,[hidden] { display: none!important; }
