@@ -7071,8 +7071,10 @@ function buildSpecialShop() {
                                         }
                                     const pick = list => list.length ? list[Math.floor(Math.random() * list.length)] : null;
                                     const result = [];
-                                    const move = pick(moves);
+                                    const kingCaptures = moves.filter(action => action.kingCapture);
+                                    const move = pick(moves.filter(action => !action.kingCapture));
                                     if (move) result.push(move);
+                                    result.push(...kingCaptures);
                                     const source = pick(safeUnits);
                                     if (source) {
                                         const destinations = [];
