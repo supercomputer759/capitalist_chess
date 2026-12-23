@@ -4163,3 +4163,31 @@ footer {
     background: #55e4c6 !important;
     color: #071b20 !important;
 }
+:root[data-theme="dark"] .title-news-row .headline-strip {
+    background: #202527 !important;
+    border-color: var(--line-strong);
+}
+:root[data-theme="dark"] .headline-label {
+    color: #f0d782;
+    background: #3a3423;
+    border-color: #706039;
+}
+:root[data-theme="dark"] .lobby-multiplayer-tools {
+    background: #202527 !important;
+    color: var(--text);
+}
+:root[data-theme="dark"] .lobby-host-color button.active {
+    background: #51472a !important;
+    color: #fff2c2 !important;
+}
+:root[data-theme="dark"] #pieceInfoCard .piece-info-grid span {
+    background: #202527 !important;
+    color: var(--muted);
+}
+:root[data-theme="dark"] #pieceInfoCard .piece-info-grid b {
+    color: var(--text);
+}
+:root[data-theme="dark"] button.orbital-action {
+    background: linear-gradient(135deg, #342b43, #252a2d) !important;
+    color: #e8dbff !important;
+}
