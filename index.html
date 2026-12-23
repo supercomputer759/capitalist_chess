@@ -51,6 +51,13 @@
                         <strong data-i18n="chaos.title">AI 대전 설정</strong>
                         <div class="chaos-settings-grid">
                             <label>
+                                <span data-i18n="chaos.battleMode">대전 방식</span>
+                                <select id="chaosBattleMode">
+                                    <option value="player" data-i18n="chaos.playerVsAI">플레이어 vs AI</option>
+                                    <option value="duel" data-i18n="chaos.aiVsAI">AI vs AI 관전</option>
+                                </select>
+                            </label>
+                            <label id="chaosSinglePersonalityControl">
                                 <span data-i18n="chaos.model">AI 모델(성향)</span>
                                 <select id="chaosPersonality">
                                     <option value="crash">💥 CRASH</option>
@@ -59,15 +66,28 @@
                                     <option value="chaosgpt">&#x1F916; CHAOSGPT</option>
                                 </select>
                             </label>
-                            <label>
+                            <label id="chaosPlayerColorControl">
                                 <span data-i18n="chaos.playerSide">내 진영</span>
                                 <select id="chaosPlayerColor">
                                     <option value="w" data-i18n="color.white">백</option>
                                     <option value="b" data-i18n="color.black">흑</option>
                                 </select>
                             </label>
-                            <label><span data-i18n="chaos.minActions">최소 행동</span><input id="chaosMinActions" type="number" min="0" max="12" value="0"></label>
-                            <label><span data-i18n="chaos.maxActions">최대 행동</span><input id="chaosMaxActions" type="number" min="0" max="12" value="12"></label>
+                            <label id="chaosWhitePersonalityControl" class="hidden">
+                                <span data-i18n="chaos.whiteAI">백 AI</span>
+                                <select id="chaosWhitePersonality">
+                                    <option value="crash">💥 CRASH</option><option value="psycho">☠️ PSYCHO</option><option value="gambler">🎰 GAMBLER</option><option value="chaosgpt">🤖 CHAOSGPT</option>
+                                </select>
+                            </label>
+                            <label id="chaosBlackPersonalityControl" class="hidden">
+                                <span data-i18n="chaos.blackAI">흑 AI</span>
+                                <select id="chaosBlackPersonality">
+                                    <option value="psycho">☠️ PSYCHO</option><option value="crash">💥 CRASH</option><option value="gambler">🎰 GAMBLER</option><option value="chaosgpt">🤖 CHAOSGPT</option>
+                                </select>
+                            </label>
+                            <label><span data-i18n="chaos.minActions">최소 행동</span><input id="chaosMinActions" type="number" min="0" max="100" value="0"></label>
+                            <label><span data-i18n="chaos.maxActions">최대 행동</span><input id="chaosMaxActions" type="number" min="0" max="100" value="12"></label>
+                            <label class="chaos-unlimited-control"><input id="chaosUnlimitedActions" type="checkbox"><span data-i18n="chaos.unlimited">무제한 행동 연쇄 (턴당 안전 상한 100)</span></label>
                             <label><span data-i18n="chaos.minDelay">최소 대기(ms)</span><input id="chaosMinDelay" type="number" min="0" max="10000" step="50" value="300"></label>
                             <label><span data-i18n="chaos.maxDelay">최대 대기(ms)</span><input id="chaosMaxDelay" type="number" min="0" max="10000" step="50" value="1000"></label>
                         </div>
@@ -315,7 +335,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.492</span></h1>
+                        <span>v0.493</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -760,6 +780,7 @@
         <script src="js/warfareVfx.js"></script>
         <script src="js/setupEditor.js"></script>
         <script src="js/chaosAI.js"></script>
+        <script src="js/crash.js"></script>
         <script src="js/psycho.js"></script>
         <script src="js/gambler.js"></script>
         <script src="js/chaosgpt.js"></script>

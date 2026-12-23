@@ -793,10 +793,22 @@ function multiplayerOwnsColor(color) {
         return false;
     return true;
 }
+function isChaosAITurn(color) {
+    return Boolean(window.ChaosAI?.isAITurn(state.chaosAI, color));
+}
+function chaosPersonalityFor(color) {
+    const id = state.chaosAI?.battleMode === "duel"
+        ? state.chaosAI.players?.[color]?.personality
+        : state.chaosAI?.personality;
+    return id === "psycho" ? window.PSYCHO
+        : id === "gambler" ? window.GAMBLER
+            : id === "chaosgpt" ? window.CHAOSGPT
+                : window.CRASH || null;
+}
 function canControlCurrentTurn() {
     return state.started && !state.gameOver && !state.warfareResolving && multiplayerRole() !== "spectator" &&
-        (multiplayerOwnsColor(state.turn) || Boolean(state.chaosAIInternal && state.chaosAI?.enabled && state.turn === state.chaosAI.botColor)) &&
-        !(state.chaosAI?.enabled && state.turn === state.chaosAI.botColor && !state.chaosAIInternal);
+        (multiplayerOwnsColor(state.turn) || Boolean(state.chaosAIInternal && isChaosAITurn(state.turn))) &&
+        !(isChaosAITurn(state.turn) && !state.chaosAIInternal);
 }
 function multiplayerOwnsSquare(square) {
     return Boolean(square && multiplayerOwnsColor(
@@ -1294,6 +1306,8 @@ function setupLobby() {
     const multi = document.getElementById("multiModeBtn");
     const chaos = document.getElementById("chaosModeBtn");
     const chaosSettings = document.getElementById("chaosSettings");
+    const chaosBattleMode = document.getElementById("chaosBattleMode");
+    const chaosUnlimitedActions = document.getElementById("chaosUnlimitedActions");
     const hubTitle = document.querySelector(".lobby-hub-head h2");
     const internet = document.getElementById("lobbyInternetStatus");
     const connection = document.getElementById("lobbyConnectionStatus");
@@ -1305,6 +1319,20 @@ function setupLobby() {
     if (!lobby || !single || !multi || !start)
         return;
     let mode = "single";
+    const updateChaosControls = () => {
+        const duel = chaosBattleMode?.value === "duel";
+        document.getElementById("chaosSinglePersonalityControl")?.classList.toggle("hidden", duel);
+        document.getElementById("chaosPlayerColorControl")?.classList.toggle("hidden", duel);
+        document.getElementById("chaosWhitePersonalityControl")?.classList.toggle("hidden", !duel);
+        document.getElementById("chaosBlackPersonalityControl")?.classList.toggle("hidden", !duel);
+        for (const id of ["chaosMinActions", "chaosMaxActions"]) {
+            const input = document.getElementById(id);
+            if (input)
+                input.disabled = Boolean(chaosUnlimitedActions?.checked);
+        }
+    };
+    chaosBattleMode?.addEventListener("change", updateChaosControls);
+    chaosUnlimitedActions?.addEventListener("change", updateChaosControls);
     const returnToLobby = () => {
         stopTurnTimer();
         state.started = false;
@@ -1568,19 +1596,34 @@ function setupLobby() {
             b: seconds
         };
         if (mode === "chaos") {
+            const battleMode = document.getElementById("chaosBattleMode")?.value === "duel" ? "duel" : "player";
             const playerColor = document.getElementById("chaosPlayerColor")?.value === "b" ? "b" : "w";
-            const maxActions = Math.round(lobbyNumber("chaosMaxActions", 12, 0, 12));
+            const unlimitedActions = Boolean(document.getElementById("chaosUnlimitedActions")?.checked);
+            const maxActions = unlimitedActions ? 100 : Math.round(lobbyNumber("chaosMaxActions", 12, 0, 100));
             const minDelay = Math.round(lobbyNumber("chaosMinDelay", 300, 0, 10000));
+            const selectPersonality = (id, fallback = "crash") => {
+                const value = document.getElementById(id)?.value;
+                return ["psycho", "gambler", "chaosgpt"].includes(value) ? value : fallback;
+            };
+            const whitePersonality = selectPersonality("chaosWhitePersonality");
+            const blackPersonality = selectPersonality("chaosBlackPersonality");
             state.chaosAI = {
                 enabled: true,
-                personality: ["psycho", "gambler", "chaosgpt"].includes(document.getElementById("chaosPersonality")?.value) ? document.getElementById("chaosPersonality").value : "crash",
-                playerColor,
-                botColor: enemyColor(playerColor),
-                minActions: Math.min(maxActions, Math.round(lobbyNumber("chaosMinActions", 0, 0, 12))),
+                battleMode,
+                personality: selectPersonality("chaosPersonality"),
+                players: {w: {personality: whitePersonality}, b: {personality: blackPersonality}},
+                memory: {byColor: {}},
+                playerColor: battleMode === "duel" ? null : playerColor,
+                botColor: battleMode === "duel" ? state.turn : enemyColor(playerColor),
+                unlimitedActions,
+                safetyMaxActions: 100,
+                minActions: unlimitedActions ? 100 : Math.min(maxActions, Math.round(lobbyNumber("chaosMinActions", 0, 0, 100))),
                 maxActions,
                 minDelay,
                 maxDelay: Math.max(minDelay, Math.round(lobbyNumber("chaosMaxDelay", 1000, 0, 10000))),
-                earlyEndChance: 0.18
+                earlyEndChance: unlimitedActions ? 0 : 0.18,
+                maxPieces: 100,
+                maxClonesPerTurn: 4
             };
         } else {
             state.chaosAI = null;
@@ -1625,7 +1668,7 @@ function setupLobby() {
             .add("hidden");
         render();
         startTurnTimer();
-        if (state.chaosAI && state.turn === state.chaosAI.botColor)
+        if (isChaosAITurn(state.turn))
             window.scheduleChaosTurn?.();
         if (role === "host")
             window
@@ -1800,6 +1843,7 @@ function setupLobby() {
         window.multiplayer
             ?.status || "offline"
     );
+    updateChaosControls();
     update();
 }
 
@@ -3533,7 +3577,7 @@ function buildSpecialShop() {
     function clickSquare(r, c) {
         if (state.gameOver || state.warfareResolving)
             return;
-        if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor && !state.chaosAIInternal)
+        if (isChaosAITurn(state.turn) && !state.chaosAIInternal)
             return;
         if (
             state.mode &&
@@ -6816,15 +6860,48 @@ function buildSpecialShop() {
 
                                 function scheduleChaosTurn() {
                                     const config = state.chaosAI;
-                                    if (!config?.enabled || state.gameOver || !state.started || multiplayerRole())
+                                    if (!config?.enabled || state.gameOver || !state.started || multiplayerRole() || !isChaosAITurn(state.turn))
                                         return;
+                                    config.botColor = state.turn;
+                                    config.personality = config.battleMode === "duel"
+                                        ? config.players?.[state.turn]?.personality || "crash"
+                                        : config.personality;
+                                    config.memory ||= {byColor: {}};
+                                    config.memory.currentTurn = state.turnNo;
+                                    config.memory.byColor ||= {};
+                                    const ownMemory = config.memory.byColor[state.turn] ||= {actions: [], opponentActions: [], outcomes: 0, failures: 0};
+                                    ownMemory.opponentActions ||= [];
+                                    if (ownMemory.cloneTurn !== state.turnNo) {
+                                        ownMemory.cloneTurn = state.turnNo;
+                                        ownMemory.cloneCount = 0;
+                                    }
+                                    const observed = state.chaosAI.lastAction?.color !== state.turn
+                                        ? state.chaosAI.lastAction
+                                        : state.lastMove;
+                                    if (observed && observed.color !== state.turn && config.memory.observedTurnNo !== state.turnNo) {
+                                        const square = observed.square || (Number.isInteger(observed.tr)
+                                            ? {r: observed.tr, c: observed.tc}
+                                            : null);
+                                        ownMemory.opponentActions.push({kind: observed.kind || "move", category: observed.category || null, square, captured: Boolean(observed.captured), turn: state.turnNo});
+                                        if (ownMemory.opponentActions.length > 16)
+                                            ownMemory.opponentActions.shift();
+                                        config.memory.observedTurnNo = state.turnNo;
+                                    }
+                                    const personality = chaosPersonalityFor(state.turn);
                                     window.ChaosAI?.start({
                                         state,
                                         config,
-                                        personality: config.personality === "psycho" ? window.PSYCHO : config.personality === "gambler" ? window.GAMBLER : config.personality === "chaosgpt" ? window.CHAOSGPT : null,
+                                        personality,
                                         getCandidates: chaosCandidates,
                                         execute: executeChaosAction,
-                                        onAction: config.personality === "chaosgpt" ? action => log(chaosCommentary(action), "gold") : null,
+                                        onAction: (action, succeeded) => log(
+                                            `[${personality?.name || "CRASH"}] ${succeeded ? chaosCommentary(action) : `행동 실패 · ${chaosCommentary(action)}`}`,
+                                            succeeded ? "gold" : "bad"
+                                        ),
+                                        onError: error => log(
+                                            `[${personality?.name || "CRASH"}] AI 행동 오류: ${String(error?.message || error).slice(0, 120)}`,
+                                            "bad"
+                                        ),
                                         endTurn: () => {
                                             state.chaosAIInternal = true;
                                             try { endTurn(); } finally { state.chaosAIInternal = false; }
@@ -6840,6 +6917,7 @@ function buildSpecialShop() {
                                         : action.kind === "teleport" ? action.category === "friendlyCapture" ? "chaosgpt.comment.friendlyCapture" : "chaosgpt.comment.teleport"
                                             : action.kind === "move" ? action.category === "enemyCapture" ? "chaosgpt.comment.enemyCapture" : "chaosgpt.comment.move"
                                                 : action.kind === "create" ? "chaosgpt.comment.spawn"
+                                                    : action.kind === "clone" ? "chaos.evolution.clone"
                                                     : action.kind === "delete" || action.kind === "massDelete" ? "chaosgpt.comment.remove"
                                                         : action.kind === "transform" ? "chaosgpt.comment.transform"
                                                             : action.kind === "ability" ? "chaosgpt.comment.ability"
@@ -6941,6 +7019,11 @@ function buildSpecialShop() {
                                     if (psycho && safeUnits.length >= 2) {
                                         const group = [...safeUnits].sort(() => Math.random() - 0.5).slice(0, Math.min(safeUnits.length, 2 + Math.floor(Math.random() * 3)));
                                         result.push({kind: "massDelete", category: "remove", targets: group.map(entry => ({r: entry.r, c: entry.c}))});
+                                        const enemyGroup = [...enemySquares.filter(entry => !isKingLike(entry.unit))]
+                                            .sort(() => Math.random() - 0.5)
+                                            .slice(0, Math.min(enemySquares.length, 2 + Math.floor(Math.random() * 3)));
+                                        if (enemyGroup.length)
+                                            result.push({kind: "massDelete", category: "enemyCapture", targetColor: enemyColor(state.chaosAI.botColor), targets: enemyGroup.map(entry => ({r: entry.r, c: entry.c}))});
                                     }
                                     const createOptions = psycho
                                         ? safeSquares.sort((a, b) => {
@@ -6951,6 +7034,17 @@ function buildSpecialShop() {
                                     const createSquare = pick(createOptions);
                                     if (createSquare && types.length)
                                         result.push({kind: "create", category: "spawn", at: createSquare, color: state.chaosAI.botColor, type: types[Math.floor(Math.random() * types.length)]});
+                                    const currentPieceCount = units.length;
+                                    const ownMemory = state.chaosAI.memory?.byColor?.[state.chaosAI.botColor] || {};
+                                    const clonePool = chaosgpt ? botUnits : safeUnits;
+                                    if ((chaosgpt || (!psycho && !gambler)) && currentPieceCount < Number(state.chaosAI.maxPieces || 100) &&
+                                        Number(ownMemory.cloneCount || 0) < Number(state.chaosAI.maxClonesPerTurn || 4)) {
+                                        for (let i = 0; i < 3 && clonePool.length && safeSquares.length; i++) {
+                                            const source = pick(clonePool), destination = pick(safeSquares);
+                                            if (source && destination)
+                                                result.push({kind: "clone", category: "spawn", from: {r: source.r, c: source.c}, at: destination});
+                                        }
+                                    }
                                     if (chaosgpt) {
                                         const ownKing = pick(botUnits.filter(entry => isKingLike(entry.unit)));
                                         if (ownKing)
@@ -7067,15 +7161,21 @@ function buildSpecialShop() {
                                             result.push({kind: "economy", category: "pieceSale", action: "pieceSale", square: {r: entry.r, c: entry.c}, urgent: true});
                                     if (chaosgpt)
                                         result.push({kind: "pass", category: "pass", contextScore: -.25});
-                                    const lastOpponentMove = state.lastMove?.color === enemyColor(state.chaosAI.botColor) ? state.lastMove : null;
+                                    const contextMemory = state.chaosAI.memory?.byColor?.[state.chaosAI.botColor] || {};
+                                    const lastOpponentAction = contextMemory.opponentActions?.at(-1) || null;
+                                    const recentCategories = (contextMemory.actions || []).slice(-4).map(item => item.category).filter(Boolean);
                                     for (const action of result) {
                                         let score = (Number(window.CHAOSGPT.actionWeights[action.category]) || 0) / 20;
+                                        if (chaosgpt && action.category && recentCategories.filter(category => category === action.category).length >= 2)
+                                            score -= .5;
                                         if (action.kind === "move" || action.kind === "teleport") {
                                             const moving = state.board[action.from.r]?.[action.from.c];
                                             const target = state.board[action.to.r]?.[action.to.c];
                                             if (target) score += Math.min(4, Math.max(0, pieceScore(target)) / 220);
                                             if (!target && action.kind === "teleport") score -= .35;
-                                            if (lastOpponentMove && action.to.r === lastOpponentMove.tr && action.to.c === lastOpponentMove.tc && target?.color !== state.chaosAI.botColor) score += 3;
+                                            if (lastOpponentAction?.square && action.to.r === lastOpponentAction.square.r && action.to.c === lastOpponentAction.square.c && target?.color !== state.chaosAI.botColor) score += 3;
+                                            if (chaosgpt && lastOpponentAction?.captured && target && target.color !== state.chaosAI.botColor)
+                                                score += Math.min(2, pieceScore(target) / 400);
                                             if (moving) {
                                                 const board = cloneBoard();
                                                 board[action.to.r][action.to.c] = {...moving, moved: true};
@@ -7083,6 +7183,10 @@ function buildSpecialShop() {
                                                 if (isKingInCheck(enemyColor(state.chaosAI.botColor), board)) score += 2.5;
                                                 if (isKingInCheck(state.chaosAI.botColor, board)) score -= 4;
                                             }
+                                        } else if (action.kind === "clone") {
+                                            score += 1.2;
+                                            if (state.board[action.from.r]?.[action.from.c] && isKingLike(state.board[action.from.r][action.from.c]))
+                                                score += 2;
                                         } else if (action.kind === "delete") {
                                             score -= Math.max(0, pieceScore(state.board[action.at.r]?.[action.at.c])) / 300;
                                         } else if (action.kind === "create") {
@@ -7137,23 +7241,49 @@ function buildSpecialShop() {
                                             state.chaosAIInternal = previousInternal || false;
                                         }
                                         render();
+                                        state.chaosAI.lastAction = {
+                                            color: state.chaosAI.botColor,
+                                            kind: "economy",
+                                            category: action.category,
+                                            action: action.action,
+                                            square: action.square || null,
+                                            captured: false,
+                                            turnNo: state.turnNo
+                                        };
                                         return true;
                                     }
                                     const countKings = color => state.board.flat().filter(unit => unit?.color === color && isKingLike(unit)).length;
                                     const before = {w: countKings("w"), b: countKings("b")};
                                     let label = "혼돈 행동";
+                                    let capturedOpponent = false;
                                     if (action.kind === "move" || action.kind === "teleport") {
                                         const {from, to} = action;
                                         const moving = state.board[from.r]?.[from.c];
                                         if (!moving)
                                             return false;
                                         const captured = state.board[to.r]?.[to.c];
+                                        capturedOpponent = Boolean(captured && captured.color !== moving.color);
                                         if (isKingLike(captured) || (action.kind === "teleport" && isKingLike(moving)))
                                             return false;
                                         state.board[to.r][to.c] = {...moving, moved: true};
                                         state.board[from.r][from.c] = null;
                                         label = action.kind === "teleport" ? "순간이동" : "불법 이동";
                                         log(`${label}: ${sqName(from.r, from.c)} → ${sqName(to.r, to.c)}${captured ? ` × ${pieceName(captured)}` : ""}`, "gold");
+                                    } else if (action.kind === "clone") {
+                                        const source = state.board[action.from?.r]?.[action.from?.c];
+                                        const target = state.board[action.at?.r]?.[action.at?.c];
+                                        const memory = state.chaosAI.memory?.byColor?.[state.chaosAI.botColor];
+                                        if (!source || source.color !== state.chaosAI.botColor || target ||
+                                            state.board.flat().filter(Boolean).length >= Number(state.chaosAI.maxPieces || 100) ||
+                                            Number(memory?.cloneCount || 0) >= Number(state.chaosAI.maxClonesPerTurn || 4))
+                                            return false;
+                                        const duplicate = window.ChaosAI.clonePiece(source);
+                                        if (!duplicate)
+                                            return false;
+                                        state.board[action.at.r][action.at.c] = duplicate;
+                                        if (memory)
+                                            memory.cloneCount = Number(memory.cloneCount || 0) + 1;
+                                        label = `${pieceName(source)} 복제 · ${sqName(action.at.r, action.at.c)}`;
                                     } else if (action.kind === "delete") {
                                         const victim = state.board[action.at.r]?.[action.at.c];
                                         if (!victim || victim.color !== state.chaosAI.botColor || isKingLike(victim)) return false;
@@ -7161,9 +7291,10 @@ function buildSpecialShop() {
                                         label = `${pieceName(victim)} 삭제`;
                                     } else if (action.kind === "massDelete") {
                                         let removed = 0;
+                                        const targetColor = action.targetColor || state.chaosAI.botColor;
                                         for (const target of action.targets) {
                                             const victim = state.board[target.r]?.[target.c];
-                                            if (!victim || victim.color !== state.chaosAI.botColor || isKingLike(victim))
+                                            if (!victim || victim.color !== targetColor || isKingLike(victim))
                                                 continue;
                                             state.board[target.r][target.c] = null;
                                             removed++;
@@ -7178,7 +7309,7 @@ function buildSpecialShop() {
                                     } else if (action.kind === "create") {
                                         const target = state.board[action.at.r]?.[action.at.c];
                                         const createsKing = action.type === "k" || (SpecialPieces.get(action.type) && isKingLike({type: "special", specialId: action.type}));
-                                        if (createsKing || isKingLike(target)) return false;
+                                        if (createsKing || isKingLike(target) || state.board.flat().filter(Boolean).length >= Number(state.chaosAI.maxPieces || 100)) return false;
                                         const unit = SpecialPieces.get(action.type)
                                             ? {...specialPiece(action.type, action.color), active: true, purchaseLocked: false, attackLockedTurns: 0}
                                             : piece(action.type, action.color);
@@ -7227,6 +7358,15 @@ function buildSpecialShop() {
                                     }
                                     state.enPassant = null;
                                     state.engineRevision++;
+                                    state.chaosAI.lastAction = {
+                                        color: state.chaosAI.botColor,
+                                        kind: action.kind,
+                                        category: action.category,
+                                        action: action.action || null,
+                                        square: action.to || action.at || null,
+                                        captured: capturedOpponent,
+                                        turnNo: state.turnNo
+                                    };
                                     const after = {w: countKings("w"), b: countKings("b")};
                                     for (const color of ["w", "b"])
                                         if (before[color] > 0 && after[color] === 0) {
@@ -7245,7 +7385,7 @@ function buildSpecialShop() {
                                         return false;
                                     if (state.gameOver || !state.started)
                                         return;
-                                    if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor && !state.chaosAIInternal && !timedOut)
+                                    if (isChaosAITurn(state.turn) && !state.chaosAIInternal && !timedOut)
                                         return;
                                     if (!remoteAction && !(timedOut && multiplayerRole() === "host") && !multiplayerOwnsColor(state.turn))
                                         return rejectRemoteTurn();
@@ -7364,7 +7504,7 @@ function buildSpecialShop() {
                                     clearMode();
                                     startTurnTimer();
                                     render();
-                                    if (state.chaosAI?.enabled && state.turn === state.chaosAI.botColor)
+                                    if (isChaosAITurn(state.turn))
                                         scheduleChaosTurn();
                                 }
                                 function resignGame() {

@@ -1,9 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ChaosAI = require('../js/chaosAI.js');
+const CRASH = require('../js/crash.js');
 const PSYCHO = require('../js/psycho.js');
 const GAMBLER = require('../js/gambler.js');
 const CHAOSGPT = require('../js/chaosgpt.js');
+const {env} = require('./gameHarness.cjs');
 
 function harness(random = () => 0.5) {
     const state = {started: true, gameOver: false, turn: 'b'};
@@ -31,6 +33,51 @@ test('CRASH runs the configured number of actions then ends its turn', () => {
     assert.equal(h.calls.actions.length, 2);
     assert.equal(h.calls.turns, 1);
     assert.equal(h.state.turn, 'w');
+});
+
+test('CRASH remains uniform while exposing its own personality profile', () => {
+    assert.equal(CRASH.id, 'crash');
+    assert.equal(CRASH.personality.uniformChoice, true);
+    assert.equal(ChaosAI.chooseAction([{name: 'one'}, {name: 'two'}], CRASH, () => 0.9).name, 'two');
+});
+
+test('기물 복제는 특수 상태를 유지하면서 새 ID와 이동 상태를 부여한다', () => {
+    const source = {id: 'old', color: 'w', type: 'n', specialId: 'vampire', abilityCharges: {grow: 2}, moved: false};
+    const clone = ChaosAI.clonePiece(source, () => 'new');
+    assert.equal(clone.id, 'new');
+    assert.equal(clone.moved, true);
+    assert.equal(clone.specialId, 'vampire');
+    assert.deepEqual(clone.abilityCharges, {grow: 2});
+    assert.equal(source.id, 'old');
+});
+
+test('대전 방식에 따라 AI가 제어하는 진영을 판별한다', () => {
+    assert.equal(ChaosAI.isAITurn({enabled: true, battleMode: 'duel', botColor: 'w'}, 'w'), true);
+    assert.equal(ChaosAI.isAITurn({enabled: true, battleMode: 'duel', botColor: 'w'}, 'b'), true);
+    assert.equal(ChaosAI.isAITurn({enabled: true, battleMode: 'player', botColor: 'b'}, 'w'), false);
+    assert.equal(ChaosAI.isAITurn({enabled: true, battleMode: 'player', botColor: 'b'}, 'b'), true);
+});
+
+test('게임 제어도 AI끼리 대전할 때 양쪽 입력을 AI로 잠근다', () => {
+    const {s, state} = env();
+    state.chaosAI = {enabled: true, battleMode: 'duel', botColor: 'w'};
+    assert.equal(s.isChaosAITurn('w'), true);
+    assert.equal(s.isChaosAITurn('b'), true);
+    state.chaosAI = {enabled: true, battleMode: 'player', botColor: 'b'};
+    assert.equal(s.isChaosAITurn('w'), false);
+    assert.equal(s.isChaosAITurn('b'), true);
+});
+
+test('공통 기억은 최근 성공한 행동 범주의 선택 비중을 조금 높인다', () => {
+    const weights = {move: 10, ability: 10};
+    const memory = {actions: [
+        {category: 'ability', success: true},
+        {category: 'ability', success: true}
+    ]};
+    const adjusted = ChaosAI.memoryAdjustedWeights(weights, memory);
+    assert.equal(adjusted.move, 10);
+    assert.equal(adjusted.ability, 12.5);
+    assert.equal(weights.ability, 10);
 });
 
 test('CRASH can pass with zero actions', () => {
@@ -164,4 +211,55 @@ test('CHAOSGPT pass action ends its turn immediately', () => {
     timers.shift()();
     assert.equal(ended, 1);
     assert.equal(commented, 1);
+});
+
+test('무제한 연쇄도 안전 상한에서 멈추고 색상별 행동 기억을 남긴다', () => {
+    const state = {started: true, gameOver: false, turn: 'b'};
+    const timers = [];
+    const config = {
+        enabled: true,
+        botColor: 'b',
+        unlimitedActions: true,
+        safetyMaxActions: 3,
+        memory: {currentTurn: 7, byColor: {}}
+    };
+    let actions = 0, ended = 0;
+    ChaosAI.start({
+        state,
+        config,
+        getCandidates: () => [{kind: 'move', category: 'move'}],
+        execute: () => { actions++; return true; },
+        endTurn: () => { ended++; },
+        random: () => 0.5,
+        wait: callback => (timers.push(callback), timers.length)
+    });
+    while (timers.length)
+        timers.shift()();
+    assert.equal(actions, 3);
+    assert.equal(ended, 1);
+    assert.equal(config.memory.byColor.b.actions.length, 3);
+    assert.equal(config.memory.byColor.b.outcomes, 3);
+});
+
+test('연속 실행 오류는 기록하고 다섯 번 실패하면 턴을 안전 종료한다', () => {
+    const state = {started: true, gameOver: false, turn: 'b'};
+    const timers = [];
+    const config = {enabled: true, botColor: 'b', minActions: 12, maxActions: 12, minDelay: 0, maxDelay: 0, memory: {byColor: {}}};
+    let ended = 0, errors = 0;
+    ChaosAI.start({
+        state,
+        config,
+        getCandidates: () => [{kind: 'ability', category: 'ability'}],
+        execute: () => { throw new Error('bad action'); },
+        onError: () => { errors++; },
+        endTurn: () => { ended++; },
+        random: () => 0.5,
+        wait: callback => (timers.push(callback), timers.length)
+    });
+    while (timers.length)
+        timers.shift()();
+    assert.equal(ended, 1);
+    assert.equal(errors, 6);
+    assert.equal(config.memory.byColor.b.failures, 5);
+    assert.equal(config.memory.byColor.b.actions.length, 5);
 });
