@@ -21,11 +21,11 @@
     color-scheme: dark;
     --bg: #171a1c;
     --bg-soft: #202426;
-    --panel: #252a2d;
-    --panel-2: #2c3235;
-    --panel-3: #343b3e;
-    --line: #454d50;
-    --line-strong: #626c70;
+    --panel: #343b3f;
+    --panel-2: #3d4549;
+    --panel-3: #485156;
+    --line: #515b60;
+    --line-strong: #737e83;
     --text: #e5e9e8;
     --muted: #a4afad;
     --green: #72bd8b;
@@ -4070,19 +4070,19 @@ footer {
 
 /* 다크 모드에서는 기본 라이트 카드 배경도 함께 덮어쓴다. */
 :root[data-theme="dark"] .lobby-screen {
-    background: radial-gradient(circle at 50% 10%, #303638, #171a1c 72%);
+    background: radial-gradient(circle at 50% 10%, rgba(55,63,67,.94), rgba(23,26,28,.9) 72%);
 }
 :root[data-theme="dark"] :is(.lobby-card, .lobby-mode, .lobby-footer, .player-card, .turn-card, .panel, .economy-preset-panel, .economy-item, .expansion-panel, .trade-offer, .trade-offer-chip, .news, .property-card, .piece-info-card) {
-    background-color: #252a2d !important;
+    background-color: rgba(54,62,66,.94) !important;
     color: var(--text);
     border-color: var(--line);
 }
 :root[data-theme="dark"] .lobby-mode.active {
-    background: #323a3d !important;
+    background: rgba(70,80,84,.97) !important;
     border-color: var(--gold);
 }
 :root[data-theme="dark"] .player-card.active {
-    background: #302c20 !important;
+    background: rgba(75,69,48,.96) !important;
     border-color: var(--gold);
 }
 :root[data-theme="dark"] :is(.chaos-settings, .lobby-settings, .lobby-rules, .lobby-economy-settings, .warfare-settings) {
@@ -4117,7 +4117,7 @@ footer {
     line-height: 1;
 }
 :root[data-theme="dark"] :is(.shop-item, .special-shop-item, .headline-strip, .log, .chat-messages, .chat-message.theirs, .trade-side, .trade-cash-field, .trade-piece-choice, .trade-exchange-mark, .warfare-facility, .warfare-facility-summary, .selected-facility-actions, .warfare-slot, .evaluation-panel, .evaluation-line, .finance-risk) {
-    background: #202527 !important;
+    background: rgba(48,56,60,.96) !important;
     color: var(--text);
     border-color: var(--line);
 }
@@ -4145,15 +4145,15 @@ footer {
     border-color: var(--line);
 }
 :root[data-theme="dark"] button:not(.square) {
-    background-color: #303638 !important;
+    background-color: #424b4f !important;
     color: #e5e9e8 !important;
     border-color: #50595c !important;
     opacity: 1;
 }
 :root[data-theme="dark"] button:not(.square):disabled {
-    background-color: #292e30 !important;
-    color: #a6b0af !important;
-    opacity: .9;
+    background-color: #394145 !important;
+    color: #c2ccca !important;
+    opacity: .96;
 }
 :root[data-theme="dark"] :is(.primary, .lobby-start-btn) {
     background-color: #416b50 !important;
@@ -4164,7 +4164,7 @@ footer {
     color: #071b20 !important;
 }
 :root[data-theme="dark"] .title-news-row .headline-strip {
-    background: #202527 !important;
+    background: rgba(48,56,60,.94) !important;
     border-color: var(--line-strong);
 }
 :root[data-theme="dark"] .headline-label {
@@ -4173,7 +4173,7 @@ footer {
     border-color: #706039;
 }
 :root[data-theme="dark"] .lobby-multiplayer-tools {
-    background: #202527 !important;
+    background: rgba(48,56,60,.94) !important;
     color: var(--text);
 }
 :root[data-theme="dark"] .lobby-host-color button.active {
@@ -4181,7 +4181,7 @@ footer {
     color: #fff2c2 !important;
 }
 :root[data-theme="dark"] #pieceInfoCard .piece-info-grid span {
-    background: #202527 !important;
+    background: rgba(48,56,60,.96) !important;
     color: var(--muted);
 }
 :root[data-theme="dark"] #pieceInfoCard .piece-info-grid b {
