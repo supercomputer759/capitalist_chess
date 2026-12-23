@@ -272,6 +272,7 @@ const state = {
     turnTimerId: null,
     drawOffer: null,
     positionEval: null,
+    openingBookHistory: [],
     specialStock: {},
     specialRestockTurn: 0,
     engineRevision: 0,
@@ -484,6 +485,7 @@ function serializeGameState() {
         clock: state.clock,
         drawOffer: state.drawOffer,
         positionEval: state.positionEval,
+        openingBookHistory: state.openingBookHistory,
         stocks: Object.fromEntries(
             Object.entries(STOCKS).map(([id, stock]) => [id, {
                 price: stock.price,
@@ -696,6 +698,9 @@ function applyGameState(snapshot) {
     state.clock = snapshot.clock || state.clock;
     state.drawOffer = snapshot.drawOffer || null;
     state.positionEval = snapshot.positionEval || null;
+    state.openingBookHistory = Array.isArray(snapshot.openingBookHistory)
+        ? snapshot.openingBookHistory
+        : null;
     state.news = snapshot.news || [];
     state.recentNewsIds = snapshot.recentNewsIds || [];
     state.engineRevision = Number(snapshot.revision || 0);
@@ -1482,6 +1487,7 @@ function setupLobby() {
         state.gameResult = null;
         state.drawOffer = null;
         state.positionEval = null;
+        state.openingBookHistory = [];
         state.visits = {};
         state.properties = {};
         state.economicExpansion = null;
@@ -5595,6 +5601,13 @@ function buildSpecialShop() {
                 ? (["q", "r", "b", "n"].includes(promotionType) ? promotionType : "q")
                 : ""
         );
+        const bookHistory = state.openingBookHistory;
+        const standardBookPosition = state.standardSetup && Array.isArray(bookHistory) &&
+            beforeBoard.flat().every(piece => !piece || (!piece.specialId && "kqrbnp".includes(piece.type)));
+        const openingBookMove = Boolean(
+            standardBookPosition && window.OpeningBook?.isBookMove(bookHistory, uci)
+        );
+        state.openingBookHistory = openingBookMove ? [...bookHistory, uci] : null;
         if (rangedCapture)
             state.board[tr][tc] = null;
         else {
@@ -5914,6 +5927,7 @@ function buildSpecialShop() {
                 revision,
                 moveId,
                 moveLogEl,
+                openingBookMove,
                 square: {
                     r: tr,
                     c: tc
@@ -5981,6 +5995,7 @@ function buildSpecialShop() {
             revision,
             moveId,
             moveLogEl,
+            openingBookMove,
             square: {
                 r: tr,
                 c: tc
@@ -7986,12 +8001,12 @@ function buildSpecialShop() {
                                 const MOVE_GRADE_VFX = {
                                     book: {
                                         className: "book",
-                                        title: "OPENING BOOK",
-                                        symbol: "BOOK",
-                                        duration: 900,
-                                        particles: 2,
+                                        title: "BOOK MOVE",
+                                        symbol: `<svg class="book-vfx-icon" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="61" r="57" fill="#9b8c6d"/><path d="M17 37h4v62h-4zM107 37h4v62h4z" fill="#74664f"/><path d="M24 34c17-5 30-2 40 6v61c-11-8-24-11-40-6zM104 34c-17-5-30-2-40 6v61c11-8 24-11 40-6z" fill="#fffdf7"/><path d="M64 40v61" fill="none" stroke="#e5e0d5" stroke-width="3"/></svg>`,
+                                        duration: 1450,
+                                        particles: 0,
                                         defaultBonus: 0,
-                                        variants: ["pulse", "sweep"]
+                                        variants: ["pulse"]
                                     },
                                     brilliant: {
                                         className: "brilliant",
@@ -8268,13 +8283,8 @@ function buildSpecialShop() {
                                     log(langText("log.unrated", "수 평가: 미평가 · Stockfish 분석을 완료하지 못했습니다."));
                                     render();
                                 }
-                                function isOpeningBookMove(context, beforePosition) {
-                                    const initialFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-                                    return Boolean(
-                                        context.beforeRules?.standardSetup &&
-                                        beforePosition.fen === initialFen &&
-                                        ["e2e4", "d2d4", "g1f3", "c2c4"].includes(String(context.uci || "").toLowerCase())
-                                    );
+                                function isOpeningBookMove(context) {
+                                    return context.openingBookMove === true;
                                 }
                                 async function evaluateMoveWithStockfish(context) {
         if (!context?.moveId || state.enginePending.has(context.moveId) || state.engineAwarded.has(context.moveId) || state.engineEvaluated.has(context.moveId))
@@ -8517,7 +8527,7 @@ function buildSpecialShop() {
                                                 ),
                                             bestMove = String(context.bestmove || "").toLowerCase(),
                                             bestMoveMatch = Boolean(bestMove && bestMove === playerUci),
-                                            bookMove = isOpeningBookMove(context, beforePosition),
+                                            bookMove = isOpeningBookMove(context),
                                             replyFrom = fromName(String(playedResult.bestmove || "").slice(0, 2)),
                                             replyTo = fromName(String(playedResult.bestmove || "").slice(2, 4)),
                                             replyVictim = context.afterBoard?.[replyTo.r]?.[replyTo.c],
