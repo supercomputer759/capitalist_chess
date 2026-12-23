@@ -15,6 +15,51 @@
     --light-square: #ded9cc;
     --dark-square: #7b836e;
     --shadow: 0 12px 34px rgba(62,56,45,.12);
+    color-scheme: light;
+}
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #171a1c;
+    --bg-soft: #202426;
+    --panel: #252a2d;
+    --panel-2: #2c3235;
+    --panel-3: #343b3e;
+    --line: #454d50;
+    --line-strong: #626c70;
+    --text: #e5e9e8;
+    --muted: #a4afad;
+    --green: #72bd8b;
+    --red: #ed7777;
+    --gold: #e0b94d;
+    --blue: #84aee0;
+    --light-square: #b1b6a8;
+    --dark-square: #505b55;
+    --shadow: 0 12px 34px rgba(0,0,0,.38);
+}
+:root[data-theme="dark"] body {
+    background: var(--bg);
+    color: var(--text);
+}
+:root[data-theme="dark"] :is(input, select, textarea) {
+    color-scheme: dark;
+    background-color: var(--panel-2);
+    color: var(--text);
+    border-color: var(--line-strong);
+}
+:root[data-theme="dark"] :is(.lobby-card, .card, .panel, .shop-panel, .economy-panel, .side-panel, .board-info-card, .modal-card, details) {
+    background-color: var(--panel);
+    color: var(--text);
+    border-color: var(--line);
+}
+:root[data-theme="dark"] :is(.lobby-screen, .app-shell) {
+    color: var(--text);
+}
+:root[data-theme="dark"] :is(button, .ghost) {
+    color: var(--text);
+}
+:root[data-theme="dark"] .theme-toggle {
+    border-color: var(--line-strong);
+    background: var(--panel-2);
 }
 * {
     box-sizing: border-box;

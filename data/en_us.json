@@ -1,5 +1,9 @@
 {
   "language.label": "Language",
+  "theme.darkMode": "Dark mode",
+  "theme.lightMode": "Light mode",
+  "theme.switchToDark": "Switch to dark mode",
+  "theme.switchToLight": "Switch to light mode",
   "lobby.singleMode": "Singleplayer",
   "lobby.multiMode": "Multiplayer",
   "lobby.aiMode": "Play Against AI",

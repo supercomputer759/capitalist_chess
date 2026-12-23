@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <script>try{if(localStorage.getItem("capitalistChessTheme")==="dark")document.documentElement.dataset.theme="dark";}catch(_){}</script>
         <link id="interfaceFavicon" rel="icon" type="image/svg+xml" href="assets/images/favicon_ko.svg"/>
         <title data-i18n="brand.name">자본주의 체스</title>
         <link rel="stylesheet" href="style.css"/>
@@ -24,6 +25,7 @@
                             <option value="en_us">English (US)</option>
                         </select>
                     </label>
+                    <button class="ghost theme-toggle" id="lobbyThemeToggle" type="button" aria-pressed="false"><span data-theme-icon>🌙</span> <span data-theme-label>다크 모드</span></button>
                     <div class="lobby-audio-controls" aria-label="오디오 설정" data-i18n-aria="audio.settings">
                         <span class="lobby-audio-label" data-i18n="audio.settings">오디오 설정</span>
                         <button class="ghost lobby-audio-toggle" id="lobbySoundToggle" type="button" title="효과음 켜기/끄기" data-i18n-title="audio.soundToggle" aria-pressed="true">
@@ -326,6 +328,7 @@
                             type="button"
                             title="배경음악 켜기/끄기"
                             data-i18n-title="audio.bgmToggle"><img id="bgmToggleIcon" src="assets/images/bgm_on.png" alt="배경음악 켜짐"></button>
+                        <button class="audio-toggle theme-toggle" id="themeToggle" type="button" aria-pressed="false" aria-label="다크 모드">🌙</button>
                         <button
                             class="audio-toggle debug-toggle"
                             id="stockfishDebugToggle"
@@ -335,7 +338,7 @@
                     </div>
                     <h1>
                         <span data-i18n="brand.name">자본주의 체스</span>
-                        <span>v0.500</span></h1>
+                        <span>v0.501</span></h1>
                     <div class="engine-pill" id="engineStatus">Stockfish: 확인 중…</div>
                 </div>
                 <section class="headline-strip" aria-label="주요 뉴스" data-i18n-aria="market.news">
@@ -786,5 +789,6 @@
         <script src="js/gambler.js"></script>
         <script src="js/chaosgpt.js"></script>
         <script src="game.js"></script>
+        <script src="js/theme.js"></script>
     </body>
 </html>

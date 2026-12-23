@@ -1,5 +1,9 @@
 {
   "language.label": "언어",
+  "theme.darkMode": "다크 모드",
+  "theme.lightMode": "라이트 모드",
+  "theme.switchToDark": "다크 모드로 전환",
+  "theme.switchToLight": "라이트 모드로 전환",
   "lobby.singleMode": "싱글플레이",
   "lobby.multiMode": "멀티플레이",
   "lobby.aiMode": "AI와 플레이",
